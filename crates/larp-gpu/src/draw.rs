@@ -419,6 +419,11 @@ pub(crate) struct State {
     /// shadow map), `(0, 0)` otherwise: [`State::far_shadow_mesh`] reads
     /// the cascade from where the viewport sits in it.
     depth_only_size: (u32, u32),
+    /// GTX 1080 Ti fork: that depth texture (the title's; `0` with any
+    /// other targets). With `depth_only_size`, known from the moment the
+    /// title sets its targets ([`State::depth_only_noted`]), not from the
+    /// draw that sets them on the host list as `depth` is.
+    depth_only: usize,
     viewports: Vec<D3D12_VIEWPORT>,
     scissors: Vec<RECT>,
     blend: Option<[f32; 4]>,
@@ -2091,12 +2096,14 @@ pub(crate) fn shadow_line(frames: f64) {
     if left_out != 0 && frames > 0.0 {
         tracing::info!("shadows: {:.0} mesh draws a frame left out in far cascades", left_out as f64 / frames);
     }
-    crate::shadowfreeze::line(frames);
+    let freeze = crate::shadowfreeze::line(frames);
     let rested = SHADOW_RESTED.swap(0, Ordering::Relaxed);
     let narrowed = SHADOW_NARROWED.swap(0, Ordering::Relaxed);
     let unseen = SHADOW_UNSEEN.swap(0, Ordering::Relaxed);
+    let [drawn_in, rested_in] = [0, 1].map(|i| SHADOW_FRAMES[i].swap(0, Ordering::Relaxed));
+    let stray = SHADOW_STRAY.swap(0, Ordering::Relaxed);
     if let Some(far) = crate::farshadows::at(frame_now).config.every
-        && (rested != 0 || narrowed != 0 || unseen != 0)
+        && (rested != 0 || narrowed != 0 || unseen != 0 || drawn_in != 0)
         && frames > 0.0
     {
         tracing::info!(
@@ -2106,6 +2113,31 @@ pub(crate) fn shadow_line(frames: f64) {
             rested as f64 / frames,
             narrowed as f64 / frames,
             unseen as f64 / frames
+        );
+        // What a play is checked by (totals since the last line, no
+        // division): the rhythm's turns, that no far draw gets through in a
+        // frame that rests, and what the freeze did with the frames' views.
+        let freeze = freeze.map_or_else(
+            || "; no freeze".to_owned(),
+            |f| {
+                format!(
+                    "; freeze: {} far drawings put on the card ({} at most, 2 a frame drawn), readers' views {} moved to \
+                     the card's drawing, {} already the card's, {} left as the title wrote them (few expected), {} \
+                     waiting for their frame's near cascades",
+                    f.put,
+                    2 * drawn_in,
+                    f.moved,
+                    f.own,
+                    f.left,
+                    f.waited
+                )
+            },
+        );
+        tracing::info!(
+            "shadows: check, 1 in {} over {frames:.0} frames: far cells drawn in {drawn_in} frames, resting in {rested_in} \
+             ({unseen} of the drawn ones out of turn, the freeze not knowing them); {rested} far draws left out, {stray} \
+             drawn in a frame that rests (0 expected){freeze}",
+            far.every
         );
     }
 }
@@ -2121,6 +2153,14 @@ static SHADOW_NARROWED: AtomicU64 = AtomicU64::new(0);
 /// Frames of an atlas whose far cells would rest and are drawn, the freeze
 /// not knowing them ([`far_seen`]), since the last frame line.
 static SHADOW_UNSEEN: AtomicU64 = AtomicU64::new(0);
+
+/// Frames an atlas decided its far cells drawn in, and resting in, since
+/// the last frame line ([`Atlas::draws`], once a frame).
+static SHADOW_FRAMES: [AtomicU64; 2] = [const { AtomicU64::new(0) }; 2];
+
+/// Draws to a far cell that ran on the host in a frame the cell rests in,
+/// since the last frame line ([`State::far_shadow_stray`]): none expected.
+static SHADOW_STRAY: AtomicU64 = AtomicU64::new(0);
 
 /// Whether the far cells of the atlas `resource` may rest in `frame` as far
 /// as the freeze goes (`LARP_SHADOW_FAR_FREEZE`, 8th version): without it,
@@ -2287,6 +2327,7 @@ impl Atlas {
         if draws {
             self.drawn = self.drawn.max(Some(frame));
         }
+        SHADOW_FRAMES[usize::from(!draws)].fetch_add(1, Ordering::Relaxed);
         self.decided[self.next] = (frame, draws);
         self.next = (self.next + 1) % DECIDED;
         draws
@@ -2340,6 +2381,13 @@ fn far_cells_draw(resource: usize, size: (u32, u32), cell: (u32, u32), cols: u32
         a.filled = a.filled.max(Some(frame));
     }
     draws
+}
+
+/// Whether the far cells of the atlas `resource` were decided to rest in
+/// `frame` (not where nothing was decided: [`State::far_shadow_stray`]).
+fn far_cells_rest(resource: usize, frame: u64) -> bool {
+    let atlases = ATLASES.lock().unwrap_or_else(|e| e.into_inner());
+    atlases.iter().any(|a| a.resource == resource && a.decided.iter().any(|&(f, draws)| f == frame && !draws))
 }
 
 /// Frames an [`Atlas`] keeps its decision for.
@@ -2524,6 +2572,77 @@ mod far_every_tests {
         // Decided once: a frame keeps its turn whatever is known later.
         assert!(!a.draws(21, 3, true, || false));
         assert!(a.draws(15, 3, true, || true));
+    }
+
+    /// Every rhythm of the menu (`crate::farshadows::RHYTHMS`), not only
+    /// the one played with: the far cells are drawn one frame in N exactly,
+    /// whatever N, and a frame keeps its turn when lists of two frames are
+    /// translated at once. Nothing turns but the frame's number: both far
+    /// cascades are drawn in the same frame, so N has nothing to divide.
+    #[test]
+    fn every_rhythm_of_the_menu_draws_one_frame_in_n() {
+        for every in crate::farshadows::RHYTHMS.map(u64::from) {
+            let mut a = Atlas::new(1, (2048, 8192), (2048, 2048), 1, 0);
+            let mut drawn = Vec::new();
+            for frame in 100..100 + 4 * every {
+                let d = a.draws(frame, every, true, || true);
+                // The frame before, asked again by a list translated late.
+                if frame > 100 {
+                    assert_eq!(a.draws(frame - 1, every, true, || true), drawn.contains(&(frame - 1)), "1 in {every}, frame {frame}");
+                }
+                if d {
+                    (a.cleared, a.filled) = (Some(frame), Some(frame));
+                    drawn.push(frame);
+                }
+            }
+            let turns: Vec<u64> = (0..4).map(|turn| 100 + turn * every).collect();
+            assert_eq!(drawn, turns, "1 in {every}");
+            // Every frame decided is still kept when the next drawing comes.
+            assert!(every < DECIDED as u64, "1 in {every}");
+        }
+    }
+
+    /// The check of the frame line: a frame decided to rest is known as
+    /// such, one decided drawn or not decided is not.
+    #[test]
+    fn the_check_knows_the_frames_that_rest() {
+        let (atlas, size, cell) = (0xFA57_0001, (2048, 8192), (2048, 2048));
+        assert!(far_cells_draw(atlas, size, cell, 1, 100, 3, 0));
+        assert!(!far_cells_rest(atlas, 100));
+        assert!(!far_cells_draw(atlas, size, cell, 1, 101, 3, 0));
+        assert!(far_cells_rest(atlas, 101));
+        assert!(!far_cells_rest(atlas, 102));
+        assert!(!far_cells_rest(0xFA57_0002, 101));
+    }
+
+    /// PascalVodka gives a host list its targets at the next draw: a far
+    /// cascade's draw is placed in the atlas by what the title set, before
+    /// the list has any (`depth` still 0). Played 12/12 without: the first
+    /// far draw of every list was drawn in the frames that rest.
+    #[test]
+    fn a_draw_is_placed_in_the_atlas_before_its_list_has_the_targets() {
+        let mut s = State::default();
+        s.clear();
+        assert!(s.pending_replay && s.depth == 0);
+        // What `depth_only_noted` notes as the title sets the sun's atlas.
+        (s.depth_only, s.depth_only_size) = (7, (2048, 8192));
+        let cell = |i: u32| D3D12_VIEWPORT {
+            TopLeftX: 0.0,
+            TopLeftY: 2048.0 * i as f32,
+            Width: 2048.0,
+            Height: 2048.0,
+            MinDepth: 0.0,
+            MaxDepth: 1.0,
+        };
+        for i in 0..4 {
+            s.viewports.clear();
+            s.viewports.push(cell(i));
+            assert_eq!(s.atlas_cell(), Some((i, 1, (2048, 2048))), "cell {i}");
+        }
+        // A new list starts with none.
+        s.clear();
+        s.viewports.push(cell(3));
+        assert_eq!(s.atlas_cell(), None);
     }
 
     #[test]
@@ -3494,6 +3613,7 @@ impl State {
             target_views,
             depth_view,
             depth_only_size,
+            depth_only,
             viewports,
             scissors,
             blend,
@@ -3570,6 +3690,7 @@ impl State {
         target_views.reuse();
         *depth_view = None;
         *depth_only_size = (0, 0);
+        *depth_only = 0;
         viewports.reuse();
         scissors.reuse();
         *blend = None;
@@ -4041,9 +4162,44 @@ impl State {
         }
         if self.pending_replay {
             self.targets_noted = None;
+            self.depth_only_noted();
             return;
         }
         self.targets_viewed(list);
+    }
+
+    /// GTX 1080 Ti fork: the depth-only target among the targets the title
+    /// just set, noted at once while the host list waits for its next draw
+    /// to be given them ([`State::flush_replay`]). The draws of a far
+    /// cascade that rests are left out before that replay
+    /// ([`State::far_shadow_resting`]), by where their viewport sits in the
+    /// depth-only target: with the size known only from the replay, the
+    /// first far draw of every list was taken for a draw to no atlas and
+    /// drawn in the frames that rest, and the freeze took the atlas to hold
+    /// that frame's far drawing (`crate::shadowfreeze`): the resting frames'
+    /// views stayed as the title wrote them on an atlas holding an older
+    /// drawing (seen in play, 12/12: far shadows flickering and sliding as
+    /// the camera turned; two far drawings a frame put on the card whatever
+    /// the rhythm). What [`State::targets_viewed`] notes, from the same
+    /// views.
+    fn depth_only_noted(&mut self) {
+        (self.depth_only, self.depth_only_size) = (0, (0, 0));
+        if !crate::farshadows::touched() {
+            return;
+        }
+        let Some(record) = self.depth_view else {
+            return;
+        };
+        // No colour target with a host copy (`targets_viewed`'s `targets`).
+        if self.target_views.iter().any(|t| crate::resource::host_resource(t.resource).is_some()) {
+            return;
+        }
+        let Some(texture) = crate::resource::host_resource(record.resource) else {
+            return;
+        };
+        // SAFETY: a live host texture.
+        let desc = unsafe { texture.GetDesc() };
+        (self.depth_only, self.depth_only_size) = (record.resource as usize, (desc.Width as u32, desc.Height));
     }
 
     /// The targets the title set last, set on `list`: host views of the
@@ -4093,6 +4249,7 @@ impl State {
         self.depth_state = DEPTH_WRITE;
         let mut gb_depth_fmt = 0u32;
         self.depth_only_size = (0, 0);
+        self.depth_only = 0;
         let dsv = self.depth_view.and_then(|record| {
             let texture = crate::resource::host_resource(record.resource)?;
             self.depth = record.resource as usize;
@@ -4103,6 +4260,7 @@ impl State {
                 // SAFETY: a live host texture.
                 let desc = unsafe { texture.GetDesc() };
                 self.depth_only_size = (desc.Width as u32, desc.Height);
+                self.depth_only = self.depth;
             }
             #[cfg(feature = "diagnostics")]
             crate::capture::note_target(record.resource);
@@ -4640,6 +4798,7 @@ impl State {
         }
         if !compute {
             self.flush_replay(list);
+            self.far_shadow_stray();
         }
         if compute || crate::cardzones::draws_by_pipeline() {
             crate::cardzones::mark(list, p.pso.as_raw() as u64, || crate::cardzones::pipeline(p));
@@ -6915,11 +7074,28 @@ impl State {
         let Some((cell, cols, size)) = self.atlas_cell() else {
             return false;
         };
-        if cell < far.keep || far_cells_draw(self.depth, self.depth_only_size, size, cols, recorded_frame(), far.every, generation) {
+        if cell < far.keep || far_cells_draw(self.depth_only, self.depth_only_size, size, cols, recorded_frame(), far.every, generation) {
             return false;
         }
         SHADOW_RESTED.fetch_add(1, Ordering::Relaxed);
         true
+    }
+
+    /// GTX 1080 Ti fork, the rhythm's check of itself: a draw about to run
+    /// on the host, counted for the frame line if it goes to a far cell of
+    /// an atlas in a frame those cells were decided to rest in. None should:
+    /// [`State::far_shadow_resting`] leaves them out before (one a list got
+    /// through until 12/12, [`State::depth_only_noted`]).
+    fn far_shadow_stray(&self) {
+        if self.depth_only_size.0 == 0 {
+            return;
+        }
+        let Some((far, _)) = far_every() else {
+            return;
+        };
+        if self.atlas_cell().is_some_and(|(cell, ..)| cell >= far.keep) && far_cells_rest(self.depth_only, recorded_frame()) {
+            SHADOW_STRAY.fetch_add(1, Ordering::Relaxed);
+        }
     }
 
     /// Runs a mesh dispatch of `x` groups on the host (the title's mesh
@@ -7292,7 +7468,7 @@ impl State {
         if crate::shadowfreeze::on() {
             let cell = if compute { None } else { self.atlas_cell() }.map(|(cell, _, cells)| crate::shadowfreeze::AtlasCell {
                 cell,
-                atlas: self.depth,
+                atlas: self.depth_only,
                 size: self.depth_only_size,
                 cells,
             });
