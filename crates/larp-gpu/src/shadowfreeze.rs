@@ -1284,13 +1284,27 @@ fn moved(w: &[u32; READER_WORDS], first: &Cell, card: &[Held; CASCADES], far: us
     (out, left, most)
 }
 
+/// What the freeze did since the last line, in whole numbers, for the
+/// rhythm's check line (`crate::draw::shadow_line`): far drawings put on
+/// the card; readers' views moved to the card's drawing, already the
+/// card's, left as the title wrote them with a far cascade not moved (or
+/// rewritten by the title), and waiting for their frame's near cascades.
+pub(crate) struct Told {
+    pub(crate) put: u64,
+    pub(crate) moved: u64,
+    pub(crate) own: u64,
+    pub(crate) left: u64,
+    pub(crate) waited: u64,
+}
+
 /// The frame line's part, whenever it is on: what was seen and changed, and
-/// why not.
-pub(crate) fn line(frames: f64) {
-    let c: [f64; at::N] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed) as f64 / frames.max(1.0));
+/// why not. The totals for the check line, with the freeze on.
+pub(crate) fn line(frames: f64) -> Option<Told> {
+    let raw: [u64; at::N] = std::array::from_fn(|i| COUNTS[i].swap(0, Relaxed));
+    let c = raw.map(|n| n as f64 / frames.max(1.0));
     let most_moved = MOST_MOVED.swap(0, Relaxed) as f64 / 1e6;
     if crate::farshadows::at(crate::draw::frame_now).config.freeze.is_none() || frames <= 0.0 {
-        return;
+        return None;
     }
     tracing::info!(
         "shadows: far cascades frozen with the atlas (8th), a frame: draws to the cells of an atlas of the sun's form \
@@ -1329,6 +1343,14 @@ pub(crate) fn line(frames: f64) {
         c[at::SAME_AXES],
         c[at::AMBIGUOUS]
     );
+    let left = [at::TURNED, at::CUT, at::NO_CARD, at::BLIND, at::UNPROVEN, at::OTHER_CELL, at::UNREAD];
+    Some(Told {
+        put: raw[at::FAR],
+        moved: raw[at::PATCHED],
+        own: raw[at::OWN],
+        left: left.iter().map(|&i| raw[i]).sum(),
+        waited: raw[at::NO_NEAR] + raw[at::NEAR_DIFFERS],
+    })
 }
 
 #[cfg(test)]
