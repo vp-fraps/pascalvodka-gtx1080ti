@@ -44,9 +44,12 @@ const ABOUT_ROWS: usize = 2;
 /// Rows of when its change takes effect.
 const EFFECT_ROWS: usize = 2;
 
-const PAGES: [Page; 2] = [Page::Picture, Page::Untested];
-const CONTROLS_PAGE: usize = 2;
-const PAGE_COUNT: usize = 3;
+/// GTX 1080 Ti fork: its own page after PascalVodka's settings pages.
+const PAGES: [Page; 3] = [Page::Picture, Page::Untested, Page::Gtx1080Ti];
+const CONTROLS_PAGE: usize = 3;
+const PAGE_COUNT: usize = 4;
+/// The pages' names in the title bar, by index.
+const PAGE_NAMES: [&str; PAGE_COUNT] = ["Picture", "Untested", "GTX 1080 Ti", "Controls"];
 
 const AIM_SENS_STEPS: &[f32] = &[
     0.0004, 0.0006, 0.0008, 0.0010, 0.0012, 0.0015, 0.0018, 0.0022, 0.0026, 0.0030, 0.0040, 0.0050,
@@ -664,8 +667,10 @@ fn when_text(when: When) -> (&'static str, Tone) {
 
 fn title_bar(page: usize) -> Row {
     let mut title = vec![span(1, "Settings", Tone::Heading)];
-    let mut column = 42;
-    for (i, name) in ["Picture", "Untested", "Controls"].iter().enumerate() {
+    // The tabs end at the panel's right edge.
+    let tabs: u16 = PAGE_NAMES.iter().map(|name| name.len() as u16 + 3).sum();
+    let mut column = COLUMNS.saturating_sub(tabs).max(12);
+    for (i, name) in PAGE_NAMES.iter().enumerate() {
         let tone = if i == page { Tone::Value } else { Tone::Dim };
         let text = if i == page {
             format!("[{name}]")
@@ -865,6 +870,7 @@ fn show(s: &State) {
     let about_page = match PAGES[page] {
         Page::Picture => "Read in the title's code.",
         Page::Untested => "Read by the title; their effect on this host is not known.",
+        Page::Gtx1080Ti => "GTX 1080 Ti fork: its additions to PascalVodka, off by default.",
     };
     rows.push(row(
         Band::Plain,
@@ -981,6 +987,23 @@ fn show(s: &State) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GTX 1080 Ti fork: its page is between PascalVodka's settings pages
+    /// and the controls, its tabs fit the title bar, and each of its options'
+    /// help is shown whole.
+    #[test]
+    fn the_gtx_1080_ti_page_fits_the_panel() {
+        assert_eq!(PAGES[2], Page::Gtx1080Ti);
+        assert_eq!(PAGE_NAMES[CONTROLS_PAGE], "Controls");
+        let spans = title_bar(CONTROLS_PAGE).spans;
+        let last = spans.last().expect("tabs");
+        assert!(usize::from(last.column) + last.text.len() <= usize::from(COLUMNS), "{}", last.column);
+        assert!(usize::from(spans[0].column) + spans[0].text.len() < usize::from(spans[1].column));
+        for def in larp_game::settings::SETTINGS.iter().filter(|s| s.page == Page::Gtx1080Ti) {
+            assert!(wrap(def.about, (COLUMNS - 2) as usize).len() <= ABOUT_ROWS, "{}", def.key);
+            assert!(def.label.chars().count() < usize::from(VALUE_AT - LABEL_AT), "{}", def.key);
+        }
+    }
 
     /// The screen effects' help texts carry their warnings: each is shown whole in the
     /// panel's rows for it, and each label fits before the value's column.

@@ -242,6 +242,9 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         },
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
+        // GTX 1080 Ti fork: `LARP_SHADOW_FAR_EVERY`'s words (off, N from 2
+        // to 8, N,keep=K): its rhythm, 0 for off.
+        Target::FarShadows => larp_gpu::farshadows::parse_far_every_value(&text).ok().map(|n| f64::from(n.unwrap_or(0))),
     };
     match value {
         Some(v) => Some((text.trim().to_owned(), v)),
@@ -294,6 +297,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::Hdr => larp_gpu::hdr::ask_hdr(value.is_some_and(|v| v >= 0.5)),
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
+        Target::FarShadows => larp_gpu::farshadows::ask(value.map(|v| v as u32)),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
 }
@@ -315,6 +319,7 @@ fn ours_status(target: Target) -> String {
         Target::Hdr => larp_gpu::hdr::status(),
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
+        Target::FarShadows => larp_gpu::farshadows::status(),
         Target::FirstPerson
         | Target::ScreenEffect(_)
         | Target::DrawScale
@@ -649,7 +654,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::Hdr
             | Target::DrawScale
             | Target::CrowdDensity
-            | Target::TrafficDensity => None,
+            | Target::TrafficDensity
+            | Target::FarShadows => None,
         }
     }
 }
@@ -686,7 +692,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::Hdr
             | Target::DrawScale
             | Target::CrowdDensity
-            | Target::TrafficDensity => {}
+            | Target::TrafficDensity
+            | Target::FarShadows => {}
         }
     }
 }
@@ -1108,6 +1115,34 @@ fn thread() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// GTX 1080 Ti fork: the far shadows' line, on its own page, off by
+    /// default, changed in play at once (one of the layer's own options),
+    /// read from the file by its words or numbers, and fixed by
+    /// `LARP_SHADOW_FAR_EVERY` as PascalVodka's options are by theirs.
+    #[test]
+    fn far_shadows_changes_at_once_and_reads_its_words() {
+        let def = SETTINGS.iter().find(|s| s.key == "far_shadows").expect("setting exists");
+        assert_eq!(def.target, Target::FarShadows);
+        assert_eq!(def.page, larp_game::settings::Page::Gtx1080Ti);
+        assert!(!def.target.in_block());
+        assert_eq!(def.env, Some("LARP_SHADOW_FAR_EVERY"));
+        assert_eq!(parse(def, "off"), Some(Some(0)));
+        assert_eq!(parse(def, "1 in 3"), Some(Some(2)));
+        assert_eq!(parse(def, "6"), Some(Some(4)));
+        assert_eq!(parse(def, "default"), Some(None));
+        assert_eq!(parse(def, "far"), None);
+        let rhythms: Vec<u32> = def.choices[1..].iter().map(|c| c.value as u32).collect();
+        assert_eq!(rhythms, larp_gpu::farshadows::RHYTHMS);
+        let opt = Opt { def, wanted: None, running: None, queued: None, title: None, env: None };
+        for live in [false, true] {
+            assert_eq!(opt.when(live), When::Now);
+        }
+        assert_eq!(opt.text(None), "default (off)");
+        assert_eq!(opt.text(Some(2)), "1 in 3");
+        assert!(file::default_text().contains("[gtx1080ti]\n"));
+        assert!(file::default_text().contains("far_shadows = default\n"));
+    }
 
     #[test]
     fn game_default_is_a_display_label_only_for_the_upscaler() {

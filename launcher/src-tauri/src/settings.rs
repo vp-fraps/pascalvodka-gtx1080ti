@@ -210,7 +210,7 @@ fn rewrite(text: &str, changes: &Values) -> Result<String> {
         }
     }
 
-    for (page, section) in [(Page::Picture, "picture"), (Page::Untested, "untested")] {
+    for (page, section) in [(Page::Picture, "picture"), (Page::Untested, "untested"), (Page::Gtx1080Ti, "gtx1080ti")] {
         let additions: Vec<_> = SETTINGS
             .iter()
             .filter_map(|def| {

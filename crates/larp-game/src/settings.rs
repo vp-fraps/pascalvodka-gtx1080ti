@@ -77,6 +77,10 @@ pub enum Target {
     CrowdDensity,
     /// Live road & parked vehicle traffic density multiplier (`larp_hle::population`).
     TrafficDensity,
+    /// GTX 1080 Ti fork: the sun's two far shadow cascades redrawn one
+    /// frame in N (`larp_gpu::farshadows`): 0 off (as the environment says),
+    /// 2 to 8 one frame in N, their constants frozen with the atlas between.
+    FarShadows,
 }
 
 impl Target {
@@ -102,6 +106,7 @@ impl Target {
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity => Some("100%"),
+            Target::FarShadows => Some("off"),
         }
     }
 
@@ -126,7 +131,8 @@ impl Target {
             | Target::DisplayMode
             | Target::Hdr
             | Target::CrowdDensity
-            | Target::TrafficDensity => false,
+            | Target::TrafficDensity
+            | Target::FarShadows => false,
         }
     }
 }
@@ -244,6 +250,10 @@ pub enum Page {
     Picture,
     /// Fields the title reads whose effect on this host is not known.
     Untested,
+    /// GTX 1080 Ti fork: its own options, apart from PascalVodka's so the
+    /// difference shows (each off by default), and any PascalVodka option
+    /// whose default the fork changes (none so far).
+    Gtx1080Ti,
 }
 
 /// One value offered: its text in the file and the menu, and the number
@@ -657,6 +667,16 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_TRAFFIC_DENSITY"),
     },
     Setting {
+        key: "far_shadows",
+        page: Page::Gtx1080Ti,
+        label: "Far shadows, 1 frame in N",
+        about: "The sun's two far shadow cascades drawn 1 frame in N, held frozen between: whole far shadows, cheaper. Overrides LARP_SKIP_SHADOW_MESH. Default: off.",
+        target: Target::FarShadows,
+        choices: &[c("off", 0.0), c("1 in 2", 2.0), c("1 in 3", 3.0), c("1 in 4", 4.0), c("1 in 6", 6.0)],
+        when: When::Now,
+        env: Some("LARP_SHADOW_FAR_EVERY"),
+    },
+    Setting {
         key: "scaling_mode",
         page: Page::Picture,
         label: "Render scale (title's)",
@@ -905,6 +925,25 @@ mod tests {
                 assert!(SETTINGS[n + 1..].iter().all(|o| o.env != Some(env)), "{env}");
             }
         }
+    }
+
+    /// The GTX 1080 Ti fork's page: each option one of the layer's own, its
+    /// help whole in the menu's two rows and saying its default.
+    #[test]
+    fn the_gtx_1080_ti_page_says_each_default() {
+        let page: Vec<&Setting> = SETTINGS.iter().filter(|s| s.page == Page::Gtx1080Ti).collect();
+        assert!(!page.is_empty());
+        for s in page {
+            assert!(!s.target.in_block(), "{}", s.key);
+            assert!(s.target.layer_default().is_some(), "{}", s.key);
+            assert!(s.about.contains("Default:"), "{}", s.key);
+            assert!(lines(s.about, 74) <= 2, "{}: {}", s.key, s.about);
+            assert!(s.label.chars().count() < 32, "{}", s.key);
+        }
+        let far = SETTINGS.iter().find(|s| s.key == "far_shadows").unwrap();
+        assert_eq!(far.target, Target::FarShadows);
+        assert_eq!(far.target.layer_default(), Some("off"));
+        assert_eq!(far.choices[0].text, "off");
     }
 
     #[test]
