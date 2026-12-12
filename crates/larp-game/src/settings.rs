@@ -710,7 +710,7 @@ pub const SETTINGS: &[Setting] = &[
         key: "far_shadows",
         page: Page::Gtx1080Ti,
         label: "Far shadows, 1 frame in N",
-        about: "The sun's two far shadow cascades drawn 1 frame in N, held frozen between: whole far shadows, cheaper. Overrides LARP_SKIP_SHADOW_MESH. Default: off.",
+        about: "The sun's two far shadow cascades drawn 1 frame in N, held frozen between. Overrides LARP_SKIP_SHADOW_MESH. Default: off. Played so far: 1 in 3 only.",
         target: Target::FarShadows,
         choices: &[c("off", 0.0), c("1 in 2", 2.0), c("1 in 3", 3.0), c("1 in 4", 4.0), c("1 in 6", 6.0)],
         when: When::Now,
