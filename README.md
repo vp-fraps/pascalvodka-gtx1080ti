@@ -21,10 +21,12 @@ One step at a time; each step is tried in game on a GTX 1080 Ti before the next.
 1. **Done: the GTX 1080 Ti page in F10**, with *Far shadows, 1 frame in N*.
 2. **In game test** of step 1: how far the shadows reach, and which N stutters least with MVFG 4x.
 3. **Even frame pacing for far shadows**: redraw one far cascade per frame instead of both on the same frame, so no frame is heavier than the others with frame generation on.
-4. **0.9 render scale in the F10 menu** (`upscaler_mode`): PascalVODKA's launcher starts at 0.9, but the menu only offers the named steps.
-5. **Offer the tested additions to PascalVODKA**, one proposal each.
-6. **A repeatable benchmark**: fixed saves (indoors, street, driving, city, water) and scripted routes, to compare builds and settings against the measured run-to-run noise.
-7. **Research: longer shadow range.** Past about 50 m the GTX 10 has no shadows at all (on ray-tracing cards, rays draw them). Look for the title's own cascade sizes and whether they can be widened.
+4. **Small things**:
+   - **F10 menu from a controller**: LB + RB + View (or View + Menu) opens and closes it, as in larp. Written, not tested in game yet.
+5. **0.9 render scale in the F10 menu** (`upscaler_mode`): PascalVODKA's launcher starts at 0.9, but the menu only offers the named steps.
+6. **Offer the tested additions to PascalVODKA**, one proposal each.
+7. **A repeatable benchmark**: fixed saves (indoors, street, driving, city, water) and scripted routes, to compare builds and settings against the measured run-to-run noise.
+8. **Research: longer shadow range.** Past about 50 m the GTX 10 has no shadows at all (on ray-tracing cards, rays draw them). Look for the title's own cascade sizes and whether they can be widened.
 
 ## Using it
 
