@@ -416,6 +416,31 @@ fn record_keys(mut keys: Vec<KeyState>) -> Vec<KeyState> {
     keys
 }
 
+/// The controller's way to open and close the F10 settings menu, as in larp
+/// (issue #32): View + Menu (Back + Start, Create + Options), or LB + RB + View.
+fn pad_toggle(buttons: u32) -> u32 {
+    const VIEW_MENU: u32 = VIEW | MENU;
+    const BUMPERS_VIEW: u32 = LEFT_SHOULDER | RIGHT_SHOULDER | VIEW;
+    if buttons & VIEW_MENU == VIEW_MENU || buttons & BUMPERS_VIEW == BUMPERS_VIEW {
+        crate::settings::TOGGLE
+    } else {
+        0
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn pad_toggle_needs_the_whole_chord() {
+    use crate::settings::TOGGLE;
+    assert_eq!(pad_toggle(VIEW | MENU), TOGGLE);
+    assert_eq!(pad_toggle(LEFT_SHOULDER | RIGHT_SHOULDER | VIEW), TOGGLE);
+    assert_eq!(pad_toggle(LEFT_SHOULDER | RIGHT_SHOULDER | VIEW | A), TOGGLE);
+    assert_eq!(pad_toggle(VIEW), 0);
+    assert_eq!(pad_toggle(MENU), 0);
+    assert_eq!(pad_toggle(LEFT_SHOULDER | RIGHT_SHOULDER), 0);
+    assert_eq!(pad_toggle(LEFT_SHOULDER | VIEW), 0);
+}
+
 /// The settings menu's share of a poll (`crate::settings`): the actions
 /// held on the host's pads (joined) and keyboard. While the menu takes the
 /// input the title gets a pad at rest and no keys.
@@ -450,6 +475,7 @@ fn menu_input(pad: PadState, mut keys: Vec<KeyState>) -> (PadState, Vec<KeyState
         .filter(|(vk, _)| keys.iter().any(|k| k.virtual_key == *vk))
         .fold(0, |all, (_, action)| all | action);
     held |= BUTTONS.iter().filter(|(bit, _)| pad.buttons & bit != 0).fold(0, |all, (_, action)| all | action);
+    held |= pad_toggle(pad.buttons);
     // The left stick as a d-pad.
     for (on, action) in [(pad.left_y > 0.5, menu::UP), (pad.left_y < -0.5, menu::DOWN), (pad.left_x < -0.5, menu::LEFT), (pad.left_x > 0.5, menu::RIGHT)] {
         if on {
