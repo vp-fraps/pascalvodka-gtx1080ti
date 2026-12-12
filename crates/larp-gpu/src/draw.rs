@@ -2455,11 +2455,12 @@ mod far_every_tests {
         for off in ["", "0", "1", "off", " OFF\r\n"] {
             assert_eq!(parse_far_every(off), Ok(None), "{off:?}");
         }
-        assert_eq!(parse_far_every("2"), Ok(Some(FarEvery { every: 2, keep: 2 })));
+        assert_eq!(parse_far_every("6"), Ok(Some(FarEvery { every: 6, keep: 2 })));
         assert_eq!(parse_far_every(" 3 "), Ok(Some(FarEvery { every: 3, keep: 2 })));
         assert_eq!(parse_far_every("3,keep=1"), Ok(Some(FarEvery { every: 3, keep: 1 })));
-        assert_eq!(parse_far_every("2, 3"), Ok(Some(FarEvery { every: 2, keep: 3 })));
-        for bad in ["9", "far", "2,keep=x", "-2"] {
+        assert_eq!(parse_far_every("6, 3"), Ok(Some(FarEvery { every: 6, keep: 3 })));
+        // Only the two rhythms offered (`crate::farshadows::RHYTHMS`).
+        for bad in ["2", "4", "9", "far", "3,keep=x", "-3"] {
             assert_eq!(parse_far_every(bad), Err(()), "{bad:?}");
         }
     }

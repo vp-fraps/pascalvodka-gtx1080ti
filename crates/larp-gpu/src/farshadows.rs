@@ -5,7 +5,7 @@
 //! - Off (the default): the far cascades are drawn as the environment says,
 //!   every frame, without their mesh draws under `LARP_SKIP_SHADOW_MESH`
 //!   (`crate::draw` `State::far_shadow_mesh`), as before this fork.
-//! - One frame in N (2 to 8; the menu offers 2, 3, 4 and 6): the two far
+//! - One frame in N (3 or 6, the two rhythms played): the two far
 //!   cascades are drawn whole one frame in N, and left as they are in the
 //!   frames between (their draws skipped, their part of the atlas not
 //!   cleared, `crate::draw`). Their constants are frozen with the atlas in
@@ -30,7 +30,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// `LARP_SHADOW_FAR_EVERY`: the far cascades drawn one frame in `every`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct FarEvery {
-    /// One frame in this many (2 to 8).
+    /// One frame in this many (one of [`RHYTHMS`]).
     pub(crate) every: u64,
     /// The near cascades, drawn every frame: the cells before this one.
     pub(crate) keep: u32,
@@ -55,8 +55,10 @@ pub(crate) const OFF: Config = Config { every: None, mesh_keep: None, freeze: No
 /// The cascades of the sun's atlas.
 const CASCADES: u32 = 4;
 
-/// The rhythms the menu offers (F10, "GTX 1080 Ti" page).
-pub const RHYTHMS: [u32; 4] = [2, 3, 4, 6];
+/// The rhythms offered, by the menu (F10, "GTX 1080 Ti" page) and by
+/// `LARP_SHADOW_FAR_EVERY` alike: the two that were played on a GTX 1080 Ti
+/// (in 1 in 6 the far shadows already advance in small steps when driving).
+pub const RHYTHMS: [u32; 2] = [3, 6];
 
 /// The near cascades drawn every frame with a rhythm of the menu's.
 const NEAR: u32 = 2;
@@ -65,10 +67,15 @@ const NEAR: u32 = 2;
 const ENVIRONMENT: u64 = 0;
 
 /// `LARP_SHADOW_FAR_EVERY`'s value: unset, `0`, `1` or `off` for none; `N`
-/// (2 to 8) for the cascades after the first two drawn one frame in N;
+/// (3 or 6) for the cascades after the first two drawn one frame in N;
 /// `N,keep=K` (or `N,K`) for those after the first K.
 pub fn parse_far_every_value(raw: &str) -> Result<Option<u32>, ()> {
     parse_far_every(raw).map(|far| far.map(|far| far.every as u32))
+}
+
+/// Whether `every` is one of [`RHYTHMS`].
+fn offered(every: u64) -> bool {
+    RHYTHMS.iter().any(|&n| u64::from(n) == every)
 }
 
 pub(crate) fn parse_far_every(raw: &str) -> Result<Option<FarEvery>, ()> {
@@ -81,7 +88,7 @@ pub(crate) fn parse_far_every(raw: &str) -> Result<Option<FarEvery>, ()> {
         None => (v.as_str(), None),
     };
     let every: u64 = n.parse().map_err(|_| ())?;
-    if !(2..=8).contains(&every) {
+    if !offered(every) {
         return Err(());
     }
     let keep = match keep {
@@ -141,7 +148,7 @@ fn environment() -> Environment {
         let every = var("LARP_SHADOW_FAR_EVERY").and_then(|raw| match parse_far_every(&raw) {
             Ok(far) => far,
             Err(()) => {
-                tracing::warn!(value = raw, "LARP_SHADOW_FAR_EVERY: not a value (off, N from 2 to 8, N,keep=K), ignored");
+                tracing::warn!(value = raw, "LARP_SHADOW_FAR_EVERY: not a value (off, 3, 6, N,keep=K), ignored");
                 None
             }
         });
@@ -176,12 +183,12 @@ fn with_rhythm(every: Option<FarEvery>, mesh_keep: Option<u32>, freeze: bool) ->
     }
 }
 
-/// The config of a mode (`ENVIRONMENT`, or a rhythm from 2 to 8), `env`
+/// The config of a mode (`ENVIRONMENT`, or a rhythm of [`RHYTHMS`]), `env`
 /// being the environment's. A rhythm the environment asks for keeps its
 /// near cascades (`N,keep=K`).
 fn config_of(mode: u64, env: Environment) -> Config {
     match mode {
-        2..=8 => {
+        mode if offered(mode) => {
             let far = match env.config.every {
                 Some(far) if far.every == mode => far,
                 _ => FarEvery { every: mode, keep: NEAR },
@@ -286,12 +293,12 @@ pub(crate) fn touched() -> bool {
     config_of(s.now, env) != OFF || config_of(s.was, env) != OFF
 }
 
-/// The far cascades drawn one frame in `rhythm` (2 to 8), or as the
+/// The far cascades drawn one frame in `rhythm` (3 or 6), or as the
 /// environment says (`None`, or any other number), from the frame after
 /// the one being recorded. The settings (`larp_hle::settings`) ask at the
 /// start and at each change in the F10 menu.
 pub fn ask(rhythm: Option<u32>) {
-    let mode = rhythm.filter(|n| (2..=8).contains(n)).map_or(ENVIRONMENT, u64::from);
+    let mode = rhythm.map(u64::from).filter(|&n| offered(n)).unwrap_or(ENVIRONMENT);
     let env = environment();
     let frame = crate::draw::frame_now();
     let mut said = Switch::START;
@@ -350,8 +357,13 @@ mod tests {
         assert_eq!(parse_freeze("2"), Err(()));
         assert_eq!(parse_far_every_value("3,keep=1"), Ok(Some(3)));
         assert_eq!(parse_far_every_value("off"), Ok(None));
+        // Only the rhythms offered: 3 and 6.
+        assert_eq!(parse_far_every_value("6"), Ok(Some(6)));
+        for not_offered in ["2", "4", "5", "8"] {
+            assert_eq!(parse_far_every_value(not_offered), Err(()), "{not_offered}");
+        }
         // A freeze with every near cascade kept has nothing to freeze.
-        assert_eq!(freeze_with(Some(FarEvery { every: 2, keep: 4 })), None);
+        assert_eq!(freeze_with(Some(FarEvery { every: 3, keep: 4 })), None);
     }
 
     #[test]
@@ -369,17 +381,21 @@ mod tests {
         let unfrozen = Environment { freeze: false, ..SKIP };
         assert_eq!(config_of(3, unfrozen).freeze, None);
         // The environment's rhythm keeps its near cascades.
-        let env = Environment { config: with_rhythm(Some(FarEvery { every: 4, keep: 1 }), Some(2), true), freeze: true };
+        let env = Environment { config: with_rhythm(Some(FarEvery { every: 6, keep: 1 }), Some(2), true), freeze: true };
         assert_eq!(env.config.mesh_keep, None);
-        assert_eq!(config_of(4, env).every, Some(FarEvery { every: 4, keep: 1 }));
+        assert_eq!(config_of(6, env).every, Some(FarEvery { every: 6, keep: 1 }));
         assert_eq!(config_of(3, env).every, Some(FarEvery { every: 3, keep: 2 }));
+        // A rhythm that is not offered is the environment's.
+        for n in [1, 2, 4, 5, 7, 8] {
+            assert_eq!(config_of(n, SKIP), SKIP.config, "{n}");
+        }
     }
 
     #[test]
     fn the_switch_fits_its_word() {
         let s = Switch { now: 6, was: ENVIRONMENT, generation: 0xAB_CDEF, from: 0xFFFF_FFFF };
         assert_eq!(Switch::unpack(s.pack()), s);
-        let s = Switch { now: 8, was: 2, generation: 1, from: 7 };
+        let s = Switch { now: 3, was: 6, generation: 1, from: 7 };
         assert_eq!(Switch::unpack(s.pack()), s);
         assert_eq!(Switch::unpack(Switch::START.pack()), Switch::START);
     }
@@ -398,12 +414,12 @@ mod tests {
         assert_eq!(s.at(10, env), (ENVIRONMENT, 0));
         assert_eq!(s.at(11, env), (3, 1));
         assert_eq!(s.at(500, env), (3, 1));
-        // One in four at 20, then off at 30: each a new generation (what
+        // One in six at 20, then off at 30: each a new generation (what
         // the atlas and the freeze knew is dropped).
-        let s = s.asked(4, 20, env);
-        assert_eq!((s.at(20, env), s.at(21, env)), ((3, 1), (4, 2)));
+        let s = s.asked(6, 20, env);
+        assert_eq!((s.at(20, env), s.at(21, env)), ((3, 1), (6, 2)));
         let s = s.asked(ENVIRONMENT, 30, env);
-        assert_eq!((s.at(30, env), s.at(31, env)), ((4, 2), (ENVIRONMENT, 3)));
+        assert_eq!((s.at(30, env), s.at(31, env)), ((6, 2), (ENVIRONMENT, 3)));
         assert_eq!(config_of(s.at(31, env).0, env), SKIP.config);
     }
 
@@ -421,11 +437,11 @@ mod tests {
 
     #[test]
     fn a_change_asked_before_the_last_took_effect_replaces_it() {
-        // Two steps of the menu within a frame: 1 in 2 then 1 in 6, both
+        // Two steps of the menu within a frame: 1 in 3 then 1 in 6, both
         // while frame 10 is recorded. Frame 10 keeps the environment's; 1 in
-        // 2 was never in effect.
+        // 3 was never in effect.
         let env = SKIP;
-        let s = Switch::START.asked(2, 10, env);
+        let s = Switch::START.asked(3, 10, env);
         let s = s.asked(6, 10, env);
         assert_eq!(s.at(10, env), (ENVIRONMENT, 0));
         assert_eq!(s.at(11, env), (6, 1));

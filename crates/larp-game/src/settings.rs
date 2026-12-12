@@ -81,7 +81,7 @@ pub enum Target {
     TrafficDensity,
     /// GTX 1080 Ti fork: the sun's two far shadow cascades redrawn one
     /// frame in N (`larp_gpu::farshadows`): 0 off (as the environment says),
-    /// 2 to 8 one frame in N, their constants frozen with the atlas between.
+    /// 3 or 6 one frame in N, their constants frozen with the atlas between.
     FarShadows,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
@@ -710,9 +710,9 @@ pub const SETTINGS: &[Setting] = &[
         key: "far_shadows",
         page: Page::Gtx1080Ti,
         label: "Far shadows, 1 frame in N",
-        about: "The sun's two far shadow cascades drawn 1 frame in N, held frozen between. Overrides LARP_SKIP_SHADOW_MESH. Default: off. Played so far: 1 in 3 only.",
+        about: "The sun's two far shadow cascades drawn 1 frame in N, held frozen between. Overrides LARP_SKIP_SHADOW_MESH. Default: off. Played: 1 in 3 and 1 in 6.",
         target: Target::FarShadows,
-        choices: &[c("off", 0.0), c("1 in 2", 2.0), c("1 in 3", 3.0), c("1 in 4", 4.0), c("1 in 6", 6.0)],
+        choices: &[c("off", 0.0), c("1 in 3", 3.0), c("1 in 6", 6.0)],
         when: When::Now,
         env: Some("LARP_SHADOW_FAR_EVERY"),
     },

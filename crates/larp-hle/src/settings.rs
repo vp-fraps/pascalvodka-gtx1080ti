@@ -267,8 +267,8 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         Target::FirstPersonFov => None,
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
-        // GTX 1080 Ti fork: `LARP_SHADOW_FAR_EVERY`'s words (off, N from 2
-        // to 8, N,keep=K): its rhythm, 0 for off.
+        // GTX 1080 Ti fork: `LARP_SHADOW_FAR_EVERY`'s words (off, 3, 6,
+        // N,keep=K): its rhythm, 0 for off.
         Target::FarShadows => larp_gpu::farshadows::parse_far_every_value(&text).ok().map(|n| f64::from(n.unwrap_or(0))),
         Target::PanelScale => parse_panel_scale_env(&text),
     };
@@ -1215,8 +1215,11 @@ mod tests {
         assert!(!def.target.in_block());
         assert_eq!(def.env, Some("LARP_SHADOW_FAR_EVERY"));
         assert_eq!(parse(def, "off"), Some(Some(0)));
-        assert_eq!(parse(def, "1 in 3"), Some(Some(2)));
-        assert_eq!(parse(def, "6"), Some(Some(4)));
+        assert_eq!(parse(def, "1 in 3"), Some(Some(1)));
+        assert_eq!(parse(def, "6"), Some(Some(2)));
+        // The rhythms that are no longer offered are not values.
+        assert_eq!(parse(def, "1 in 2"), None);
+        assert_eq!(parse(def, "4"), None);
         assert_eq!(parse(def, "default"), Some(None));
         assert_eq!(parse(def, "far"), None);
         let rhythms: Vec<u32> = def.choices[1..].iter().map(|c| c.value as u32).collect();
@@ -1226,7 +1229,8 @@ mod tests {
             assert_eq!(opt.when(live), When::Now);
         }
         assert_eq!(opt.text(None), "default (off)");
-        assert_eq!(opt.text(Some(2)), "1 in 3");
+        assert_eq!(opt.text(Some(1)), "1 in 3");
+        assert_eq!(opt.text(Some(2)), "1 in 6");
         assert!(file::default_text().contains("[gtx1080ti]\n"));
         assert!(file::default_text().contains("far_shadows = default\n"));
     }
