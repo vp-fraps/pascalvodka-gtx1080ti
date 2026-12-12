@@ -1,5 +1,7 @@
 # PascalVODKA
 
+> **This is a fork of [PascalVODKA](https://github.com/CheatoOfficial/pascalvodka), specialized for the GTX 1080 Ti.** Its additions are grouped on the **GTX 1080 Ti** page of the F10 menu (and the `[gtx1080ti]` section of `settings.ini`); each one is an option, off by default, so the fork behaves like PascalVODKA until you change one. They are offered back to PascalVODKA. Everything below is PascalVODKA's own README.
+
 **VODKA for NVIDIA GTX 10 (Pascal) cards.** An unofficial fork of [VODKA](https://github.com/skuza-oss/vodka) that carries the GTX 10 support of [pascal-gtx10](https://github.com/cicicitroen/pascal-gtx10): mesh-shader emulation on cards that have no mesh shaders, a live-tunable indirect-light stand-in, clean ray misses, frame generation on any card, and the pack's Pascal-specific fixes.
 
 VODKA (by **skuza**) is a high-performance standalone Windows x64 fork of `larp`, an Xbox Series compatibility layer. It runs the title from a copy you supply and focuses on pushing rendered frame rates, VRAM stability, and effortless PC setup. This fork keeps VODKA's CPU-side work and adds what a GTX 10 card needs to render the title at all. It was built and measured on a **GTX 1080 Ti**.
