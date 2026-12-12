@@ -29,6 +29,23 @@ One step at a time; each step is tried in game on a GTX 1080 Ti before the next.
 8. **A repeatable benchmark**: fixed saves (indoors, street, driving, city, water) and scripted routes, to compare builds and settings against the measured run-to-run noise.
 9. **Research: longer shadow range.** Past about 50 m the GTX 10 has no shadows at all (on ray-tracing cards, rays draw them). Look for the title's own cascade sizes and whether they can be widened.
 
+<!-- Keep "Roadmap" and "Feuille de route (français)" identical: same steps, same numbers, at every update. -->
+
+## Feuille de route (français)
+
+Une étape à la fois ; chaque étape est essayée en jeu sur une GTX 1080 Ti avant la suivante.
+
+1. **Fait : la page GTX 1080 Ti dans le menu F10**, avec *Far shadows, 1 frame in N*.
+2. **Fait : passage à PascalVODKA 0.8.0** (refaite sur VODKA v0.7.0) : fusionnée depuis le `main` de PascalVODKA, les ajouts du fork gardés tels quels. Elle se compile et les tests du fork passent ; l'essai en jeu se fait avec l'étape 3.
+3. **Essai en jeu** des étapes 1 et 2 : jusqu'où portent les ombres, et quel N saccade le moins avec MVFG 4x.
+4. **Rythme régulier pour les ombres lointaines** : redessiner une seule cascade lointaine par image, au lieu des deux sur la même image, pour qu'aucune image ne soit plus lourde que les autres quand la génération d'images est active.
+5. **Petites choses** :
+   - **Menu F10 à la manette** : LB + RB + View (ou View + Menu) l'ouvre et le ferme, comme dans larp. Écrit, pas encore essayé en jeu.
+6. **Échelle de rendu 0.9 dans le menu F10** (`upscaler_mode`) : le lanceur de PascalVODKA démarre à 0.9, mais le menu ne propose que les paliers nommés.
+7. **Proposer à PascalVODKA les ajouts essayés**, une proposition par ajout.
+8. **Un banc d'essai répétable** : des sauvegardes fixes (intérieur, rue, conduite, ville, eau) et des trajets automatiques, pour comparer les versions et les réglages en tenant compte de l'écart mesuré d'un passage à l'autre.
+9. **Recherche : des ombres qui portent plus loin.** Au-delà d'environ 50 m, la GTX 10 n'a plus d'ombres du tout (sur les cartes à lancer de rayons, ce sont les rayons qui les dessinent). Chercher les tailles de cascades du jeu et voir si on peut les élargir.
+
 ## Using it
 
 There is no release yet. Build `vodka.exe` from this repository as PascalVODKA does (`scripts\build-release.ps1`) and put it in place of the one in a PascalVODKA install.
