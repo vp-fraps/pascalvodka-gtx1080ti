@@ -59,6 +59,7 @@ pub mod dlssfg;
 pub mod framewarp;
 pub mod rr;
 pub(crate) mod mip_bias;
+pub mod farshadows;
 pub mod ffx;
 pub mod fsr;
 pub mod xess;
@@ -120,6 +121,7 @@ pub mod shader_replace;
 pub mod sharpen;
 mod memory;
 mod shadow;
+mod shadowfreeze;
 mod safecopy;
 mod staging;
 #[cfg(feature = "diagnostics")]
@@ -151,6 +153,7 @@ pub use host::{
     on_failure, on_frame_thread, set_frame_threads,
     on_report, on_window_input, window_input,
 };
+pub use draw::render_frame_begins;
 pub use hostmem::title_wc_heap;
 pub use titleviews::title_memory_view;
 /// For the runtime's changes of mapping (`larp-hle` xmem): `f`, a call
