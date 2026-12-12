@@ -14364,6 +14364,12 @@ fn hitch_line(last: &mut [u64; HITCH_COUNTERS], gap_ms: f64) {
 struct Meter {
     since: std::time::Instant,
     frames: u32,
+    /// GTX 1080 Ti fork: the frames since the last logged line, for the
+    /// shadows' lines (`crate::draw::shadow_line`). Their counts run from
+    /// one logged line to the next, some five seconds; `frames` is the last
+    /// second's only, and a frame's share of them came out five times too
+    /// large (seen 12/12: more shadow draws a frame than draws).
+    line_frames: u32,
     #[cfg(feature = "diagnostics")]
     copy_stats_frames: u64,
     drawn: u64,
@@ -14386,6 +14392,7 @@ impl Meter {
         Meter {
             since: now,
             frames: 0,
+            line_frames: 0,
             #[cfg(feature = "diagnostics")]
             copy_stats_frames: 0,
             drawn: crate::draw::drawn(),
@@ -14468,6 +14475,7 @@ impl Meter {
         #[cfg(feature = "diagnostics")]
         crate::copystat::presented();
         self.frames += 1;
+        self.line_frames += 1;
         #[cfg(feature = "diagnostics")]
         {
             self.copy_stats_frames += 1;
@@ -14759,7 +14767,7 @@ impl Meter {
             );
             crate::cardzones::report();
             // Pack GTX10: the far-cascade mesh draws LARP_SKIP_SHADOW_MESH left out.
-            crate::draw::shadow_line(frames);
+            crate::draw::shadow_line(f64::from(std::mem::take(&mut self.line_frames)));
             if let Some(report) = ON_EVERY_REPORT.get() {
                 report();
             }
