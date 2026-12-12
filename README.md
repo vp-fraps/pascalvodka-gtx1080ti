@@ -14,11 +14,17 @@ Every addition is on the **GTX 1080 Ti** page of the F10 menu (between *Untested
 |---|---|
 | **Far shadows, 1 frame in N** (off, 1 in 2, 3, 4, 6) | Keeps the far shadow cascades instead of dropping them (`LARP_SKIP_SHADOW_MESH=far`), and redraws them only one frame in N. Between redraws they are frozen in place, so they do not slide as the camera moves. Applies live, from the next frame. `LARP_SHADOW_FAR_EVERY` sets it from the environment; `LARP_SHADOW_FAR_FREEZE=0` turns the freeze off for testing. |
 
-## Planned
+## Roadmap
 
-- **Even frame pacing for far shadows**: redraw one far cascade per frame instead of both on the same frame, so no frame is heavier than the others with frame generation on.
-- **0.9 render scale in the F10 menu** (`upscaler_mode`): PascalVODKA's launcher starts at 0.9, but the menu only offers the named steps.
-- **A repeatable benchmark**: fixed saves (indoors, street, driving, city, water) and scripted routes, to compare builds and settings against the measured run-to-run noise.
+One step at a time; each step is tried in game on a GTX 1080 Ti before the next.
+
+1. **Done: the GTX 1080 Ti page in F10**, with *Far shadows, 1 frame in N*.
+2. **In game test** of step 1: how far the shadows reach, and which N stutters least with MVFG 4x.
+3. **Even frame pacing for far shadows**: redraw one far cascade per frame instead of both on the same frame, so no frame is heavier than the others with frame generation on.
+4. **0.9 render scale in the F10 menu** (`upscaler_mode`): PascalVODKA's launcher starts at 0.9, but the menu only offers the named steps.
+5. **Offer the tested additions to PascalVODKA**, one proposal each.
+6. **A repeatable benchmark**: fixed saves (indoors, street, driving, city, water) and scripted routes, to compare builds and settings against the measured run-to-run noise.
+7. **Research: longer shadow range.** Past about 50 m the GTX 10 has no shadows at all (on ray-tracing cards, rays draw them). Look for the title's own cascade sizes and whether they can be widened.
 
 ## Using it
 
