@@ -18,6 +18,8 @@ Every addition is on the **GTX 1080 Ti** page of the F10 menu (between *Untested
 
 - [x] **The GTX 1080 Ti page in F10**, with *Far shadows, 1 frame in N*.
 - [x] **Moved to PascalVODKA 0.8.0** (rebased on VODKA v0.7.0): merged from PascalVODKA's `main`, the fork's additions kept as they were.
+- [x] **Moved to PascalVODKA 0.8.1** (native rendering: the render scale holds with the upscaler off, FSR's native mode): merged the same way.
+- [x] **Far shadows offered to PascalVODKA**: [pull request #13](https://github.com/CheatoOfficial/pascalvodka/pull/13), on its Picture page, off by default.
 - [x] **Far shadows that hold between redraws** (fix): on the first try on a GTX 1080 Ti the far shadows flickered and slid in turns. Cause: the first far draw of each command list was still drawn on resting frames, so the freeze took the atlas for freshly drawn and left the frame's constants alone. Fixed, and played in 1 in 3 and in 1 in 6: no flicker, no shift (in 1 in 6 the far shadows advance in small steps when driving). The setting now offers these two rhythms only. The log has a `shadows: check` line every few seconds (frames drawn and resting, far draws that got through, what the freeze did).
 - [x] **F10 menu from a controller**: LB + RB + View (or View + Menu) opens and closes it, as in larp. Played.
 
@@ -46,6 +48,8 @@ Each one is tried in game on a GTX 1080 Ti before the next.
 
 - [x] **La page GTX 1080 Ti dans le menu F10**, avec *Far shadows, 1 frame in N*.
 - [x] **Passage à PascalVODKA 0.8.0** (refaite sur VODKA v0.7.0) : fusionnée depuis le `main` de PascalVODKA, les ajouts du fork gardés tels quels.
+- [x] **Passage à PascalVODKA 0.8.1** (rendu natif : l'échelle de rendu agit sans upscaler, mode natif de FSR) : fusionnée de la même façon.
+- [x] **Ombres lointaines proposées à PascalVODKA** : [pull request n° 13](https://github.com/CheatoOfficial/pascalvodka/pull/13), dans sa page Picture, coupées par défaut.
 - [x] **Ombres lointaines qui tiennent entre deux dessins** (correctif) : au premier essai sur une GTX 1080 Ti, les ombres lointaines clignotaient et glissaient dans les virages. Cause : sur les images où les cascades lointaines se reposent, le premier dessin lointain de chaque liste de commandes était quand même dessiné ; le gel croyait alors l'atlas fraîchement redessiné et laissait les constantes de l'image telles quelles. Corrigé, et joué en 1 in 3 et en 1 in 6 : ni clignotement ni décalage (en 1 in 6, les ombres lointaines avancent par petits pas en voiture). Le réglage ne propose plus que ces deux rythmes. Le journal a une ligne `shadows: check` toutes les quelques secondes (images dessinées et au repos, dessins lointains passés quand même, ce que le gel a fait).
 - [x] **Menu F10 à la manette** : LB + RB + View (ou View + Menu) l'ouvre et le ferme, comme dans larp. Joué.
 
