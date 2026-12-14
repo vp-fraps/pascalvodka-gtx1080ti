@@ -141,6 +141,24 @@ pub fn first_person_fov() -> Option<f32> {
     (degrees != 0).then_some(f32::from(degrees))
 }
 
+// The menu writes only the choice. The weather thread owns all game memory changes.
+static RAIN_FIX: AtomicU8 = AtomicU8::new(0);
+static RAIN_HOOK: AtomicBool = AtomicBool::new(false);
+
+/// None follows the launcher, so its environment value never locks F10.
+pub fn rain_fix() -> Option<bool> {
+    match RAIN_FIX.load(Ordering::Relaxed) {
+        1 => Some(false),
+        2 => Some(true),
+        _ => None,
+    }
+}
+
+/// Called once during startup, after the weather update hook is ready.
+pub fn set_rain_hook_available() {
+    RAIN_HOOK.store(true, Ordering::Relaxed);
+}
+
 fn state() -> std::sync::MutexGuard<'static, Option<State>> {
     STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
@@ -264,7 +282,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             }
             _ => None,
         },
-        Target::FirstPersonFov => None,
+        Target::FirstPersonFov | Target::RainFix => None,
         Target::DrawScale => parse_scale_env(&text, 0.20, 1.50),
         Target::CrowdDensity | Target::TrafficDensity => parse_scale_env(&text, 0.0, 1.50),
         // GTX 1080 Ti fork: `LARP_SHADOW_FAR_EVERY`'s words (off, 3, 6,
@@ -335,6 +353,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::SunShadowRange => crate::sunshadows::ask_range(value),
         Target::SunShadowSplit => crate::sunshadows::ask_split(value),
         Target::Relief => larp_gpu::relief::ask(value),
+        Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelScale => larp_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
@@ -344,6 +363,10 @@ fn ours(target: Target, value: Option<f64>) {
 /// for the menu, empty with nothing to say.
 fn ours_status(target: Target) -> String {
     match target {
+        Target::RainFix if !RAIN_HOOK.load(Ordering::Relaxed) => {
+            "Rain Fix unavailable. Requires the weather hook for build 1.0.2.1.".into()
+        }
+        Target::RainFix => String::new(),
         Target::Reflex => larp_gpu::reflex::status(),
         Target::FrameWarp => larp_gpu::framewarp::status(),
         Target::FrameGeneration => larp_gpu::dlssfg::status(),
@@ -749,7 +772,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::SunShadowRange
             | Target::SunShadowSplit
             | Target::Relief
-            | Target::PanelScale => None,
+            | Target::PanelScale
+            | Target::RainFix => None,
         }
     }
 }
@@ -792,7 +816,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::SunShadowRange
             | Target::SunShadowSplit
             | Target::Relief
-            | Target::PanelScale => {}
+            | Target::PanelScale
+            | Target::RainFix => {}
         }
     }
 }
