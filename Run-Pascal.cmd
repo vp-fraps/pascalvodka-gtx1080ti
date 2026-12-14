@@ -47,23 +47,26 @@ if not exist "%GAME_EXE%" (
 if "%LARP_RESOLUTION%"=="" set "LARP_RESOLUTION=1920x1080"
 
 rem --- runtimes beside the exe -------------------------------------
-rem  No D3D12\ folder ships with this package on purpose: without it the
-rem  layer asks Windows for its own D3D12Core.dll, which is what Pascal
-rem  cards need. Do NOT copy another build's Agility SDK (D3D12\) in; if
-rem  you do, set LARP_AGILITY=0 as well.
+rem  D3D12\ holds the Agility SDK runtime this package ships (1.620): the
+rem  layer takes it in place of Windows' own, which lacks what it needs
+rem  before Windows 11 24H2 (scripts\check-install.ps1 says which one runs).
+rem  A card that loses its device with it at world entry can try Windows'
+rem  own: set LARP_AGILITY=0. Do not copy another build's D3D12\ in.
 if exist "%~dp0fsr\amd_fidelityfx_loader_dx12.dll" set "LARP_FSR_PATH=%~dp0fsr"
 if exist "%~dp0dlss\sl.interposer.dll" set "LARP_DLSS_PATH=%~dp0dlss"
 if exist "%~dp0streamline\sl.interposer.dll" set "LARP_STREAMLINE_DIR=%~dp0streamline"
 
 rem --- picture -----------------------------------------------------
 rem  0.9 = 1728x976 internal, upscaled to the output above (measured: 81 shown, floor 76).
-rem  0.7 = 1344x752 is the softer, faster step. 1.0 is NOT native: it lands on
+rem  0.8 = 1536x864, measured 10 %% faster than 0.9 (bench\, GTX 1080 Ti), a little softer.
+rem  0.7 = 1344x752 is the softer, faster step. 0.6667 = FSR Quality (1280x720), softer
+rem  than 0.9 and faster only because it renders less. 1.0 = native: since 0.8.1 FSR
+rem  renders at the output size (1920x1072 for 1080p). 4x at 0.9 gives the most
+rem  pixels that hold 60.
 set "LARP_UPSCALER=fsr"
 set "LARP_UPSCALER_SCALE=0.9"
 set "LARP_SHARPENING=0.5"
 set "LARP_TEXTURE_DETAIL=0"
-rem  FSR Quality (1280x720), which looks softer than 0.9 and only gained fps
-rem  because it renders less. 4x at 0.9 gives the most pixels that hold 60.
 set "LARP_FRAME_GENERATOR=mvfg"
 set "LARP_FRAME_GENERATION=4x"
 set "LARP_FG_HUDLESS=1"

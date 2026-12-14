@@ -63,7 +63,7 @@ if ((Test-Path $agility) -and -not $agilityOff) {
     Fail ("D3D12 runtime: Windows build " + $osBuild + " has no enhanced barriers") 're-extract the ZIP so D3D12\ ships, or move to Windows 11 24H2+'
 }
 
-# 8. the game
+# 7. the game
 if (-not $GameExe) { $GameExe = $env:PASCALVODKA_GAME }
 if (-not $GameExe) {
     $remember = Join-Path $root 'game-path.txt'
@@ -74,6 +74,11 @@ if ($GameExe) {
     else { Fail ("game not found: " + $GameExe) 'pass the full path to game_scarlett_master.exe' }
 } else {
     Info 'game path not given - pass it as the first argument to check it too'
+}
+
+# 8. the benchmark (optional: bench\ comes with packages built with it)
+if (Test-Path -LiteralPath (Join-Path $root 'bench\vodka-bench.exe')) {
+    Info 'benchmark: bench\Run-Bench.cmd (needs Python 3.11+; see bench\README.md)'
 }
 
 # 9. how to launch
