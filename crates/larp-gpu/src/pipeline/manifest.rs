@@ -154,6 +154,9 @@ const RUNTIME_ONLY: &[&str] = &[
     // (`larp_hle::sunshadows`), values in the title's memory.
     "LARP_SUN_SHADOW_RANGE",
     "LARP_SUN_SHADOW_SPLIT",
+    // GTX 1080 Ti fork: relief (`crate::relief`), a root constant of the
+    // stand-in's own pass.
+    "LARP_RELIEF",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_FRAME_WARP"];

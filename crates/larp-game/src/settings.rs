@@ -89,6 +89,9 @@ pub enum Target {
     /// GTX 1080 Ti fork: the split between the sun's shadow cascades
     /// (`larp_hle::sunshadows`): 0 the title's, else written as it is.
     SunShadowSplit,
+    /// GTX 1080 Ti fork: the indirect light occluded from depth
+    /// (`larp_gpu::relief`): 0 off (the default), else its strength.
+    Relief,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
 }
@@ -120,6 +123,7 @@ impl Target {
             Target::FarShadows => Some("off"),
             Target::SunShadowRange => Some("normal"),
             Target::SunShadowSplit => Some("game"),
+            Target::Relief => Some("off"),
         }
     }
 
@@ -149,6 +153,7 @@ impl Target {
             | Target::FarShadows
             | Target::SunShadowRange
             | Target::SunShadowSplit
+            | Target::Relief
             | Target::PanelScale => false,
         }
     }
@@ -745,6 +750,16 @@ pub const SETTINGS: &[Setting] = &[
         choices: &[c("game", 0.0), c("sharp near", 0.99)],
         when: When::Now,
         env: Some("LARP_SUN_SHADOW_SPLIT"),
+    },
+    Setting {
+        key: "relief",
+        page: Page::Gtx1080Ti,
+        label: "Relief",
+        about: "Darkens the indirect light in corners, under cars and trees, from the depth, as RT cards do. Needs the ambient stand-in. Default: off.",
+        target: Target::Relief,
+        choices: &[c("off", 0.0), c("soft", 0.6), c("normal", 1.0), c("strong", 1.6)],
+        when: When::Now,
+        env: Some("LARP_RELIEF"),
     },
     Setting {
         key: "scaling_mode",

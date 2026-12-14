@@ -274,6 +274,9 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         // near` or a split from 0.90 to 0.995.
         Target::SunShadowRange => crate::sunshadows::parse_range(&text),
         Target::SunShadowSplit => crate::sunshadows::parse_split(&text),
+        // GTX 1080 Ti fork: relief's strength (`off`, a word or 0 to 4, and
+        // an optional radius the menu leaves alone).
+        Target::Relief => larp_gpu::relief::parse(&text).map(|[s, _]| f64::from(s)),
         Target::PanelScale => parse_panel_scale_env(&text),
     };
     match value {
@@ -331,6 +334,7 @@ fn ours(target: Target, value: Option<f64>) {
         Target::FarShadows => larp_gpu::farshadows::ask(value.map(|v| v as u32)),
         Target::SunShadowRange => crate::sunshadows::ask_range(value),
         Target::SunShadowSplit => crate::sunshadows::ask_split(value),
+        Target::Relief => larp_gpu::relief::ask(value),
         Target::PanelScale => larp_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
@@ -355,6 +359,7 @@ fn ours_status(target: Target) -> String {
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::FarShadows => larp_gpu::farshadows::status(),
         Target::SunShadowRange | Target::SunShadowSplit => crate::sunshadows::status(),
+        Target::Relief => larp_gpu::relief::status(),
         Target::FirstPerson
         | Target::FirstPersonFov
         | Target::ScreenEffect(_)
@@ -743,6 +748,7 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::FarShadows
             | Target::SunShadowRange
             | Target::SunShadowSplit
+            | Target::Relief
             | Target::PanelScale => None,
         }
     }
@@ -785,6 +791,7 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::FarShadows
             | Target::SunShadowRange
             | Target::SunShadowSplit
+            | Target::Relief
             | Target::PanelScale => {}
         }
     }

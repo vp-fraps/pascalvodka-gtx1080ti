@@ -61,6 +61,8 @@ pub mod framewarp;
 pub mod rr;
 pub(crate) mod mip_bias;
 pub mod farshadows;
+// GTX 1080 Ti fork: the indirect light occluded from depth (F10 "Relief", `LARP_RELIEF`).
+pub mod relief;
 pub mod ffx;
 pub mod fsr;
 pub mod xess;

@@ -218,6 +218,7 @@ fn watch_live() {
                                 "calm" => set_calm_live(value),
                                 "knee" => set_knee_live(value),
                                 "night" => set_night_live(value),
+                                "relief" => crate::relief::set_live(value),
                                 "evsoft" => crate::planes::set_exposure_soft_live(value),
                                 "least" | "most" => set_bound_live(key.trim(), value),
                                 "neutral" => set_neutral_live(value),
@@ -649,7 +650,7 @@ fn shade() -> [f32; 2] {
 }
 
 const SOURCE: &str = r#"
-#define RS "RootConstants(num32BitConstants=19, b0), DescriptorTable(SRV(t0, flags=DESCRIPTORS_VOLATILE)), DescriptorTable(UAV(u0)), UAV(u1), UAV(u2)"
+#define RS "RootConstants(num32BitConstants=22, b0), DescriptorTable(SRV(t0, flags=DESCRIPTORS_VOLATILE)), DescriptorTable(UAV(u0)), UAV(u1), UAV(u2)"
 #define CX 64
 #define CY 36
 #define CELLS (CX * CY)
@@ -664,6 +665,9 @@ cbuffer Set : register(b0) {
     float hue; float self_k;
     float calm; float knee;
     float night;
+    // GTX 1080 Ti fork: relief (`crate::relief`): strength (0: off), radius
+    // in metres, and the frame's number, which turns its pattern.
+    float relief; float relief_radius; uint frame;
 };
 Texture2D<float> depth : register(t0);
 // Cells: the light they send out (then, at CELLS, the slow mean), from
@@ -923,6 +927,39 @@ uint pack(float3 c) {
     uint3 m = min(uint3(c * scale + 0.5), 511u);
     return m.r | (m.g << 9) | (m.b << 18) | (uint(e) << 27);
 }
+// GTX 1080 Ti fork: relief (`crate::relief`). The creases' sum (below, in
+// `raise`) over 8 samples of a spiral within `r` metres (`rpx` pixels).
+float relief_ring(int2 p, float2 size, float3 c, float3 n, float r, float rpx, float noise) {
+    float sum = 0.0;
+    const int N = 8;
+    for (int i = 0; i < N; i++) {
+        float a = (i + noise) * 2.399963 + noise * 6.2831853;
+        float2 o = float2(cos(a), sin(a)) * max(sqrt((i + noise) / N) * rpx, 1.0);
+        float3 v = seen(p + int2(round(o)), size) - c;
+        float vv = dot(v, v);
+        float over = dot(v, n) - 0.002 * c.z - 0.01 * r;
+        sum += max(over, 0.0) / sqrt(vv + 1e-6) * saturate(1.0 - vv / (r * r));
+    }
+    return sum / N;
+}
+// How open a point is within `relief_radius` metres, at two scales (contact,
+// a third of the radius, and the whole radius), to the power `relief`; the
+// pattern turned each frame for the upscaler to smooth. 1: in the open.
+float relief_open(int2 p, float2 size, float3 c, float3 n) {
+    float px = min(relief_radius * size.y / (2.0 * tan_y * c.z), 256.0);
+    float open = 1.0;
+    if (relief > 0.0 && px >= 2.0 && c.z < 500.0) {
+        float2 fp = float2(p) + 5.588238 * float(frame & 63);
+        float noise = frac(52.9829189 * frac(dot(fp, float2(0.06711056, 0.00583715))));
+        float near_sum = 0.0;
+        if (0.3 * px >= 1.5) near_sum = relief_ring(p, size, c, n, 0.3 * relief_radius, 0.3 * px, noise);
+        float far_sum = relief_ring(p, size, c, n, relief_radius, px, frac(noise + 0.5));
+        open = saturate(1.0 - 1.6 * near_sum) * saturate(1.0 - 1.4 * far_sum);
+        // Fades out with distance: no shade past 500 m.
+        open = pow(max(lerp(open, 1.0, saturate((c.z - 300.0) / 200.0)), 0.02), relief);
+    }
+    return open;
+}
 [RootSignature(RS)]
 [numthreads(8, 8, 1)]
 void raise(uint3 at : SV_DispatchThreadID) {
@@ -956,7 +993,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
     float3 found;
     if (constant > 0.0) {
         found = float3(1.0, 0.98, 0.94) * constant * open;
-        light[p] = pack(found);
+        light[p] = pack(found * relief_open(p, size, c, n));
         return;
     }
     // Between the four points around, those at its own depth first; which
@@ -1020,7 +1057,9 @@ void raise(uint3 at : SV_DispatchThreadID) {
     // canal behind Jason's house). Faintly cool, as moonlight; shaded in the
     // creases. By day the title's light is far above it.
     if (night > 0.0) now = max(now, float3(0.937, 1.012, 1.065) * night * open);
-    light[p] = pack(now);
+    // GTX 1080 Ti fork: relief occludes all of it, the title's share too;
+    // the shares below are of the light before it.
+    light[p] = pack(relief > 0.0 ? now * relief_open(p, size, c, n) : now);
     {
         // At the places the next keep reads, the share of the light that is
         // the title's own (`once`) and the light left there (`self_k`).
@@ -1039,7 +1078,7 @@ void raise(uint3 at : SV_DispatchThreadID) {
 
 /// The passes' root constants (the `Set` cbuffer of [`SOURCE`]), and the
 /// places in them of the band's top and floor (`most`, `least`).
-const WORDS: usize = 19;
+const WORDS: usize = 22;
 const MOST: usize = 9;
 const LEAST: usize = 13;
 
@@ -1299,6 +1338,10 @@ static KEPT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(
 /// Whether the points have been gathered once (by either stand-in): what
 /// [`without_depth`] may read of them.
 static GATHERED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// GTX 1080 Ti fork: the diffuse resolves raised so far, which turn relief's
+/// pattern each frame (`crate::relief`).
+static RELIEF_FRAME: AtomicU32 = AtomicU32::new(0);
 
 /// `LARP_AMBIENT_SPECULAR_BOUND=1` (off by default): a dispatch of the miss
 /// program whose tables hold the rays' image and no depth of the picture is
@@ -1602,6 +1645,10 @@ pub(crate) fn after(list: &HostList, role: Role, views: &Views) -> bool {
     words[16] = calm().to_bits();
     words[17] = knee().to_bits();
     words[18] = night().to_bits();
+    // GTX 1080 Ti fork: relief (`crate::relief`), off at 0.
+    words[19] = crate::relief::strength().to_bits();
+    words[20] = crate::relief::radius().to_bits();
+    words[21] = if role == Role::Resolve { RELIEF_FRAME.fetch_add(1, Ordering::Relaxed) } else { 0 };
     let l = &list.list;
     // SAFETY: an open list with the heap of the views set; the title's
     // program has just used both views, so their textures are in the states

@@ -38,6 +38,7 @@ Each one is tried in game on a GTX 1080 Ti before the next.
 - [ ] **Measured settings for the GTX 1080 Ti**: what each of the game's settings costs against what it brings on screen.
 - [ ] **Play the sun shadow range**: x2 and x4 on foot and driving, indoors, after a change in F10; its cost measured with the bench.
 - [ ] **Far shadows without jolts**: instead of redrawing both far cascades on the same frame (one frame in N is heavier, which makes frame generation stutter), redraw one of them per frame.
+- [ ] **Relief** (F10, `LARP_RELIEF`, off by default; built, not yet played): the diffuse indirect light the ambient stand-in leaves, the title's share too, occluded from the depth within a few metres (corners, under cars and trees, between houses), the occlusion ray-tracing cards get from their probe rays. To play with the player: off against normal and strong, outdoors in the shade, indoors, at night; its cost.
 
 ### Later
 
@@ -73,6 +74,7 @@ Chaque point est essayé en jeu sur une GTX 1080 Ti avant le suivant.
 - [ ] **Réglages mesurés pour la GTX 1080 Ti** : le coût de chaque réglage du jeu contre ce qu'il apporte à l'écran.
 - [ ] **Jouer la portée des ombres** : x2 et x4 à pied et en voiture, dans un intérieur, après un changement dans F10 ; son coût mesuré au banc.
 - [ ] **Ombres lointaines sans à-coups** : au lieu de redessiner les deux cascades lointaines sur la même image (une image sur N plus lourde, ce qui fait saccader la génération d'images), en redessiner une par image.
+- [ ] **Relief** (F10, `LARP_RELIEF`, coupé par défaut ; compilé, pas encore joué) : la lumière indirecte diffuse que laisse le remplaçant, la part du jeu comprise, assombrie d'après la profondeur à quelques mètres (coins, dessous des voitures et des arbres, entre les maisons), l'occlusion que les cartes à rayons tirent des rayons de leurs sondes. À jouer avec le joueur : off contre normal et strong, dehors à l'ombre, en intérieur, la nuit ; son coût.
 
 ### Plus tard
 
