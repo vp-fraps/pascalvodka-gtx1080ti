@@ -53,6 +53,8 @@ const SPLITS: std::ops::RangeInclusive<f64> = 0.90..=0.995;
 
 /// How often the block is looked for, then checked.
 const EVERY: Duration = Duration::from_secs(2);
+/// The cutoffs said after a change, at most (menus, then the world).
+const SAYS: u8 = 3;
 /// How long it is looked for before giving up.
 const LOOK_FOR: Duration = Duration::from_secs(600);
 
@@ -98,8 +100,12 @@ struct Block {
     split_held: Option<u32>,
     /// Times the title wrote over a held value.
     rewrites: u32,
-    /// Say the cutoffs once they have settled after a change.
-    report: bool,
+    /// After a change, the cutoffs are said when they have settled, and
+    /// again when they settle elsewhere (the title's menus have other
+    /// cutoffs than its world), this many times more.
+    says_left: u8,
+    /// The cutoffs said last, and those of the last check.
+    said: Option<[f32; 4]>,
     last_cutoffs: Option<[f32; 4]>,
 }
 
@@ -370,7 +376,8 @@ impl Block {
             scale_held: None,
             split_held: None,
             rewrites: 0,
-            report: false,
+            says_left: 0,
+            said: None,
             last_cutoffs: None,
         }
     }
@@ -440,7 +447,8 @@ impl Block {
             wrote = true;
         }
         if wrote {
-            self.report = true;
+            self.says_left = SAYS;
+            self.said = None;
             self.last_cutoffs = None;
             tracing::info!(
                 "shadows: sun shadow range {} (scale {} -> {}), split {} ({})",
@@ -469,18 +477,21 @@ impl Block {
         plausible.then_some(c)
     }
 
-    /// After a change, the cutoffs in the log once two checks agree.
+    /// After a change, the cutoffs in the log when two checks agree and
+    /// they are not the ones said last.
     fn say_cutoffs(&mut self) {
-        if !self.report {
+        if self.says_left == 0 {
             return;
         }
         let Some(c) = self.cutoffs() else { return };
-        let settled = self
-            .last_cutoffs
-            .is_some_and(|l| l.iter().zip(c).all(|(a, b)| (a - b).abs() <= 0.02 * b));
+        let near = |l: [f32; 4], tolerance: f32| {
+            l.iter().zip(c).all(|(a, b)| (a - b).abs() <= tolerance * b)
+        };
+        let settled = self.last_cutoffs.is_some_and(|l| near(l, 0.02));
         self.last_cutoffs = Some(c);
-        if settled {
-            self.report = false;
+        if settled && !self.said.is_some_and(|s| near(s, 0.05)) {
+            self.says_left -= 1;
+            self.said = Some(c);
             let (range, split) = asked();
             tracing::info!(
                 "shadows: sun shadow range {}{} (cutoffs {} m)",
@@ -727,7 +738,7 @@ mod tests {
         let split = |b: &Block| f32::from_bits(unsafe { read(b.at, SPLIT) });
         unsafe { block.apply(1.0, 0.0) };
         assert_eq!((scale(&block), split(&block)), (0.9, 0.96));
-        assert!(!block.report);
+        assert_eq!(block.says_left, 0);
         unsafe { block.apply(4.0, 0.0) };
         assert_eq!((scale(&block), split(&block)), (0.9 * 4.0, 0.96));
         unsafe { block.apply(4.0, 0.99) };
@@ -779,6 +790,22 @@ mod tests {
             unsafe { write(base, c_at + i, v.to_bits()) };
         }
         assert_eq!(block.cutoffs(), Some([3.475, 11.3, 39.96, 158.9]));
+        // Said once settled, not again for the same, again elsewhere.
+        let mut block = block;
+        block.says_left = SAYS;
+        block.say_cutoffs();
+        assert_eq!(block.says_left, SAYS);
+        block.say_cutoffs();
+        assert_eq!((block.says_left, block.said), (SAYS - 1, block.cutoffs()));
+        block.say_cutoffs();
+        assert_eq!(block.says_left, SAYS - 1);
+        for (i, v) in [13.9f32, 45.2, 159.8, 635.5].into_iter().enumerate() {
+            // SAFETY: inside the local vector.
+            unsafe { write(base, c_at + i, v.to_bits()) };
+        }
+        block.say_cutoffs();
+        block.say_cutoffs();
+        assert_eq!(block.says_left, SAYS - 2);
         assert_eq!(
             cutoffs_text([3.475, 11.3, 39.96, 158.9]),
             "3.5 / 11.3 / 40 / 159"
