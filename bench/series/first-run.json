@@ -1,0 +1,20 @@
+{
+ "name": "first-run",
+ "description": "Premier passage : la base une fois, après une chauffe (cache de shaders). Environ 30 min la première fois, 20 ensuite.",
+ "preset": "gtx1080ti-series-s-fsr",
+ "preset_from": "series-s",
+ "preset_set": ["upscaler=fsr"],
+ "base_env": {"LARP_FRAME_GENERATION": "off"},
+ "base": "base",
+ "configs": [
+  {"name": "base", "titre": "Base : Run-Pascal.cmd et les réglages F10 du joueur", "env": {}}
+ ],
+ "repeats": 1,
+ "warmup_pass": true,
+ "short": true,
+ "full_stills": true,
+ "quiet": true,
+ "retries": 1,
+ "pass_timeout_s": 2400,
+ "wait_for_game_s": 1800
+}

@@ -1,0 +1,23 @@
+{
+ "name": "far-shadows",
+ "description": "Ombres lointaines du fork (page F10 « GTX 1080 Ti ») : coupées, 1 image sur 3, 1 image sur 6. Environ 1 h 30.",
+ "preset": "gtx1080ti-series-s-fsr",
+ "preset_from": "series-s",
+ "preset_set": ["upscaler=fsr"],
+ "base_env": {"LARP_FRAME_GENERATION": "off"},
+ "base": "base",
+ "configs": [
+  {"name": "base", "titre": "Base : Run-Pascal.cmd et les réglages F10 du joueur", "env": {}},
+  {"name": "far-off", "titre": "Ombres lointaines coupées", "description": "Les cascades lointaines sans maillages (LARP_SKIP_SHADOW_MESH=far du lanceur) : pas d'ombres au loin.", "env": {"LARP_SHADOW_FAR_EVERY": "off"}},
+  {"name": "far-1-in-3", "titre": "Ombres lointaines 1 image sur 3", "description": "Cascades lointaines complètes, redessinées une image sur trois et figées entre deux.", "env": {"LARP_SHADOW_FAR_EVERY": "3"}},
+  {"name": "far-1-in-6", "titre": "Ombres lointaines 1 image sur 6", "description": "Cascades lointaines complètes, redessinées une image sur six et figées entre deux.", "env": {"LARP_SHADOW_FAR_EVERY": "6"}}
+ ],
+ "repeats": 2,
+ "warmup_pass": true,
+ "short": true,
+ "full_stills": true,
+ "quiet": true,
+ "retries": 1,
+ "pass_timeout_s": 2400,
+ "wait_for_game_s": 1800
+}

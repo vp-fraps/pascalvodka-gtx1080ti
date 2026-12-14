@@ -1,0 +1,25 @@
+{
+ "name": "gtx10-settings",
+ "description": "Les réglages qui comptent sur une GTX 10, contre la base, deux passages chacun. Environ 2 h.",
+ "preset": "gtx1080ti-series-s-fsr",
+ "preset_from": "series-s",
+ "preset_set": ["upscaler=fsr"],
+ "base_env": {"LARP_FRAME_GENERATION": "off"},
+ "base": "base",
+ "configs": [
+  {"name": "base", "titre": "Base : Run-Pascal.cmd et les réglages F10 du joueur", "env": {}},
+  {"name": "fsr-080", "titre": "Taille de rendu FSR 0.8", "description": "Moins de pixels avant FSR : +10,7 % sur une GTX 1080 Ti (14/12/2026), image un peu plus douce.", "env": {"LARP_UPSCALER_SCALE": "0.8"}},
+  {"name": "detail-90", "titre": "Distance de détail 90 %", "description": "Distances de détail des objets et de l'herbe à 90 % : moins d'appels de dessin.", "env": {"LARP_DRAW_SCALE": "90%"}},
+  {"name": "async-compute-off", "titre": "Calcul en parallèle coupé", "description": "Pas de file de calcul asynchrone : environ +2 % sur les vues fixes d'une GTX 1080 Ti, à confirmer.", "env": {"LARP_ASYNC_COMPUTE": "0"}},
+  {"name": "one-queue", "titre": "Une seule file", "description": "Tout le travail par la file graphique : environ +2 % sur les vues fixes d'une GTX 1080 Ti, à confirmer.", "env": {"LARP_ONE_QUEUE": "1"}},
+  {"name": "temoin", "titre": "Témoin (= base)", "description": "La base repassée : mesure la dérive au fil de la série.", "env": {}}
+ ],
+ "repeats": 2,
+ "warmup_pass": true,
+ "short": true,
+ "full_stills": true,
+ "quiet": true,
+ "retries": 1,
+ "pass_timeout_s": 2400,
+ "wait_for_game_s": 1800
+}
