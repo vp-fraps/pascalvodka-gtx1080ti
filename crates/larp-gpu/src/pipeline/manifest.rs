@@ -150,6 +150,10 @@ const RUNTIME_ONLY: &[&str] = &[
     // (`crate::farshadows`), read at run time only.
     "LARP_SHADOW_FAR_EVERY",
     "LARP_SHADOW_FAR_FREEZE",
+    // GTX 1080 Ti fork: the sun's shadow range and split
+    // (`larp_hle::sunshadows`), values in the title's memory.
+    "LARP_SUN_SHADOW_RANGE",
+    "LARP_SUN_SHADOW_SPLIT",
 ];
 /// Nor do those with these prefixes.
 const RUNTIME_ONLY_PREFIXES: [&str; 3] = ["LARP_PRELOAD_", "LARP_LOG_", "LARP_FRAME_WARP"];

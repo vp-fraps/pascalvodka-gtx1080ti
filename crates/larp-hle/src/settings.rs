@@ -270,6 +270,10 @@ fn env(s: &Setting) -> Option<(String, f64)> {
         // GTX 1080 Ti fork: `LARP_SHADOW_FAR_EVERY`'s words (off, 3, 6,
         // N,keep=K): its rhythm, 0 for off.
         Target::FarShadows => larp_gpu::farshadows::parse_far_every_value(&text).ok().map(|n| f64::from(n.unwrap_or(0))),
+        // GTX 1080 Ti fork: `normal` or 1 to 4 (`x4`), and `game`, `sharp
+        // near` or a split from 0.90 to 0.995.
+        Target::SunShadowRange => crate::sunshadows::parse_range(&text),
+        Target::SunShadowSplit => crate::sunshadows::parse_split(&text),
         Target::PanelScale => parse_panel_scale_env(&text),
     };
     match value {
@@ -325,6 +329,8 @@ fn ours(target: Target, value: Option<f64>) {
         Target::CrowdDensity => crate::population::set_crowd(value.map(|v| v as f32)),
         Target::TrafficDensity => crate::population::set_traffic(value.map(|v| v as f32)),
         Target::FarShadows => larp_gpu::farshadows::ask(value.map(|v| v as u32)),
+        Target::SunShadowRange => crate::sunshadows::ask_range(value),
+        Target::SunShadowSplit => crate::sunshadows::ask_split(value),
         Target::PanelScale => larp_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
     }
@@ -348,6 +354,7 @@ fn ours_status(target: Target) -> String {
         Target::CrowdDensity => crate::population::crowd_status(),
         Target::TrafficDensity => crate::population::traffic_status(),
         Target::FarShadows => larp_gpu::farshadows::status(),
+        Target::SunShadowRange | Target::SunShadowSplit => crate::sunshadows::status(),
         Target::FirstPerson
         | Target::FirstPersonFov
         | Target::ScreenEffect(_)
@@ -734,6 +741,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::FarShadows
+            | Target::SunShadowRange
+            | Target::SunShadowSplit
             | Target::PanelScale => None,
         }
     }
@@ -774,6 +783,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::FarShadows
+            | Target::SunShadowRange
+            | Target::SunShadowSplit
             | Target::PanelScale => {}
         }
     }
@@ -1292,6 +1303,39 @@ mod tests {
         assert_eq!(opt.text(Some(2)), "1 in 6");
         assert!(file::default_text().contains("[gtx1080ti]\n"));
         assert!(file::default_text().contains("far_shadows = default\n"));
+    }
+
+    /// GTX 1080 Ti fork: the sun's shadow range and split, on its page,
+    /// the title's own by default, changed in play at once, read from the
+    /// file by their words or numbers.
+    #[test]
+    fn sun_shadow_range_changes_at_once_and_reads_its_words() {
+        let range = SETTINGS.iter().find(|s| s.key == "sun_shadow_range").expect("setting exists");
+        assert_eq!(range.target, Target::SunShadowRange);
+        assert_eq!(range.page, larp_game::settings::Page::Gtx1080Ti);
+        assert_eq!(range.env, Some("LARP_SUN_SHADOW_RANGE"));
+        assert_eq!(parse(range, "normal"), Some(Some(0)));
+        assert_eq!(parse(range, "x4"), Some(Some(4)));
+        assert_eq!(parse(range, "2"), Some(Some(2)));
+        assert_eq!(parse(range, "1.5"), Some(Some(1)));
+        assert_eq!(parse(range, "8"), None);
+        assert_eq!(parse(range, "default"), Some(None));
+        let offered: Vec<f64> = range.choices.iter().map(|c| c.value).collect();
+        assert_eq!(offered, crate::sunshadows::RANGES);
+        let opt = Opt { def: range, wanted: None, running: None, queued: None, title: None, env: None };
+        for live in [false, true] {
+            assert_eq!(opt.when(live), When::Now);
+        }
+        assert_eq!(opt.text(None), "default (normal)");
+        assert_eq!(opt.text(Some(4)), "x4");
+        let split = SETTINGS.iter().find(|s| s.key == "sun_shadow_split").expect("setting exists");
+        assert_eq!(split.env, Some("LARP_SUN_SHADOW_SPLIT"));
+        assert_eq!(parse(split, "sharp near"), Some(Some(1)));
+        assert_eq!(parse(split, "0.99"), Some(Some(1)));
+        assert_eq!(parse(split, "game"), Some(Some(0)));
+        assert_eq!(split.choices[1].value, crate::sunshadows::SHARP_SPLIT);
+        assert!(file::default_text().contains("sun_shadow_range = default\n"));
+        assert!(file::default_text().contains("sun_shadow_split = default\n"));
     }
 
     #[test]

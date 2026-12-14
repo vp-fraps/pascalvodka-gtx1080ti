@@ -83,6 +83,12 @@ pub enum Target {
     /// frame in N (`larp_gpu::farshadows`): 0 off (as the environment says),
     /// 3 or 6 one frame in N, their constants frozen with the atlas between.
     FarShadows,
+    /// GTX 1080 Ti fork: how far the sun's shadows reach, the title's own
+    /// times this (`larp_hle::sunshadows`): 1 the title's, up to 4.
+    SunShadowRange,
+    /// GTX 1080 Ti fork: the split between the sun's shadow cascades
+    /// (`larp_hle::sunshadows`): 0 the title's, else written as it is.
+    SunShadowSplit,
     /// F9 performance overlay size relative to the monitor's text scale.
     PanelScale,
 }
@@ -112,6 +118,8 @@ impl Target {
             Target::Hdr => Some("off"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
             Target::FarShadows => Some("off"),
+            Target::SunShadowRange => Some("normal"),
+            Target::SunShadowSplit => Some("game"),
         }
     }
 
@@ -139,6 +147,8 @@ impl Target {
             | Target::CrowdDensity
             | Target::TrafficDensity
             | Target::FarShadows
+            | Target::SunShadowRange
+            | Target::SunShadowSplit
             | Target::PanelScale => false,
         }
     }
@@ -717,6 +727,26 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_SHADOW_FAR_EVERY"),
     },
     Setting {
+        key: "sun_shadow_range",
+        page: Page::Gtx1080Ti,
+        label: "Sun shadow range",
+        about: "Sun shadows reach further: x2 to ~320 m, x4 to ~640 m (trees shaded far off); near shadows get softer. Default: normal. Build 1.0.2.1.",
+        target: Target::SunShadowRange,
+        choices: &[c("normal", 1.0), c("x1.5", 1.5), c("x2", 2.0), c("x3", 3.0), c("x4", 4.0)],
+        when: When::Now,
+        env: Some("LARP_SUN_SHADOW_RANGE"),
+    },
+    Setting {
+        key: "sun_shadow_split",
+        page: Page::Gtx1080Ti,
+        label: "Sun shadow split",
+        about: "Sharp near: the near cascades kept tighter (split 0.99, the game's 0.96), so near shadows stay sharp with a longer range. Default: game.",
+        target: Target::SunShadowSplit,
+        choices: &[c("game", 0.0), c("sharp near", 0.99)],
+        when: When::Now,
+        env: Some("LARP_SUN_SHADOW_SPLIT"),
+    },
+    Setting {
         key: "scaling_mode",
         page: Page::Picture,
         label: "Render scale (title's)",
@@ -1023,6 +1053,16 @@ mod tests {
         assert_eq!(far.target, Target::FarShadows);
         assert_eq!(far.target.layer_default(), Some("off"));
         assert_eq!(far.choices[0].text, "off");
+        // The sun's shadow range: the title's own first and by default.
+        let range = SETTINGS.iter().find(|s| s.key == "sun_shadow_range").unwrap();
+        assert_eq!(range.target, Target::SunShadowRange);
+        assert_eq!(range.target.layer_default(), Some("normal"));
+        assert_eq!((range.choices[0].text, range.choices[0].value), ("normal", 1.0));
+        assert_eq!(range.when, When::Now);
+        let split = SETTINGS.iter().find(|s| s.key == "sun_shadow_split").unwrap();
+        assert_eq!(split.target.layer_default(), Some("game"));
+        assert_eq!((split.choices[0].text, split.choices[0].value), ("game", 0.0));
+        assert!(split.choices.iter().all(|c| c.value < 1.0));
     }
 
     #[test]

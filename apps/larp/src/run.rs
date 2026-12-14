@@ -279,6 +279,9 @@ pub fn run(
     crate::hooks::streamed_final(&hash, image.base());
     larp_hle::mouselook::install_for(&hash, image.base());
     larp_hle::vehicle::install_for(&hash, image.base());
+    // GTX 1080 Ti fork: the sun's shadow range (F10), looked for in the
+    // title's data on build 1.0.2.1; nothing written while it is normal.
+    larp_hle::sunshadows::install_for(&hash, image.base());
     larp_hle::native_actions::install_for(&hash, image.base());
     crate::hooks::render_phases(&hash, image.base());
     crate::hooks::render_phases_create(&hash, image.base());
