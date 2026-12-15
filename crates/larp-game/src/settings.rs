@@ -486,6 +486,11 @@ pub const SETTINGS: &[Setting] = &[
         target: Target::UpscalerScale,
         choices: &[
             c("native", 1.0),
+            // GTX 1080 Ti fork: steps between native and ultra quality, for a render size just under the
+            // output's (FSR 0.9 is this fork's usual size), changeable in play instead of only at launch.
+            c("0.9", 0.9),
+            c("0.85", 0.85),
+            c("0.8", 0.8),
             c("ultra quality", 0.77),
             c("quality", 2.0 / 3.0),
             c("balanced", 0.58),
