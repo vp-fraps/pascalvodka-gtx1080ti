@@ -268,7 +268,7 @@ fn env(s: &Setting) -> Option<(String, f64)> {
             "2" if s.target == Target::TextureDetail => Some(2.0),
             t => s.choices.iter().find(|c| c.text.eq_ignore_ascii_case(t)).map(|c| c.value),
         },
-        Target::RayReconstruction | Target::ScreenEffect(_) | Target::Hdr => {
+        Target::RayReconstruction | Target::ScreenEffect(_) | Target::Hdr | Target::AsyncCompute => {
             match text.trim().to_ascii_lowercase().as_str() {
                 "0" | "off" | "false" | "no" => Some(0.0),
                 "1" | "on" | "true" | "yes" => Some(1.0),
@@ -353,6 +353,8 @@ fn ours(target: Target, value: Option<f64>) {
         Target::SunShadowRange => crate::sunshadows::ask_range(value),
         Target::SunShadowSplit => crate::sunshadows::ask_split(value),
         Target::Relief => larp_gpu::relief::ask(value),
+        // GTX 1080 Ti fork: read with the environment when the host makes its queues, at start.
+        Target::AsyncCompute => larp_gpu::ask_async_compute(value.is_none_or(|v| v >= 0.5)),
         Target::RainFix => RAIN_FIX.store(value.map_or(0, |v| if v == 0.0 { 1 } else { 2 }), Ordering::Relaxed),
         Target::PanelScale => larp_gpu::overlay::ask_panel_scale((value.unwrap_or(1.0) * 100.0).round() as u32),
         Target::Field { .. } | Target::OutputSize { .. } | Target::DrawScale => {}
@@ -383,6 +385,7 @@ fn ours_status(target: Target) -> String {
         Target::FarShadows => larp_gpu::farshadows::status(),
         Target::SunShadowRange | Target::SunShadowSplit => crate::sunshadows::status(),
         Target::Relief => larp_gpu::relief::status(),
+        Target::AsyncCompute => larp_gpu::async_compute_status(),
         Target::FirstPerson
         | Target::FirstPersonFov
         | Target::ScreenEffect(_)
@@ -773,7 +776,8 @@ unsafe fn get(block: *const u8, target: Target) -> Option<f64> {
             | Target::SunShadowSplit
             | Target::Relief
             | Target::PanelScale
-            | Target::RainFix => None,
+            | Target::RainFix
+            | Target::AsyncCompute => None,
         }
     }
 }
@@ -817,7 +821,8 @@ unsafe fn put(block: *mut u8, target: Target, v: f64) {
             | Target::SunShadowSplit
             | Target::Relief
             | Target::PanelScale
-            | Target::RainFix => {}
+            | Target::RainFix
+            | Target::AsyncCompute => {}
         }
     }
 }

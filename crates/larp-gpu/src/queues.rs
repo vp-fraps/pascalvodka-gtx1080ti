@@ -86,19 +86,46 @@ pub(crate) const COMPUTE: usize = 1;
 /// and sanitized compute barriers) so compute work can overlap graphics on GPU.
 /// Disabled when `LARP_ONE_QUEUE=1`.
 pub(crate) fn async_compute() -> bool {
-    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| {
+    *ASYNC_COMPUTE.get_or_init(|| {
         // Default ON in VODKA (benchmarked +14.2% city 1% lows, faster load); opt out via `LARP_ASYNC_COMPUTE=0`/`off`.
+        // GTX 1080 Ti fork: or by F10 (settings.ini `async_compute = off`, read before the
+        // queues are made); the environment wins over the file.
         let on = !one()
             && match std::env::var("LARP_ASYNC_COMPUTE").ok().as_deref().map(str::trim) {
                 Some("0" | "off" | "false" | "no" | "OFF" | "FALSE" | "NO") => false,
-                _ => true,
+                Some(_) => true,
+                None => ASYNC_COMPUTE_ASKED.load(std::sync::atomic::Ordering::Relaxed) != 1,
             };
         if on {
             tracing::info!("host queues: true async compute queue enabled (LARP_ASYNC_COMPUTE=1)");
         }
         on
     })
+}
+
+/// Whether async compute runs, once the host made its queues.
+static ASYNC_COMPUTE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+/// GTX 1080 Ti fork: F10's async compute switch: 0 not asked (on), 1 off, 2 on.
+static ASYNC_COMPUTE_ASKED: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+/// GTX 1080 Ti fork: F10's async compute switch (`settings.ini` `async_compute`), taken
+/// when the host makes its queues, at start; a change in play waits for the next start.
+pub fn ask_async_compute(on: bool) {
+    ASYNC_COMPUTE_ASKED.store(if on { 2 } else { 1 }, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// GTX 1080 Ti fork: the async compute line of F10: what runs, and what the next start takes.
+pub fn async_compute_status() -> String {
+    let running = match ASYNC_COMPUTE.get() {
+        Some(true) => "on: compute on its own queue",
+        Some(false) if one() => "off (LARP_ONE_QUEUE)",
+        Some(false) => "off",
+        None => return String::new(),
+    };
+    let next = std::env::var("LARP_ASYNC_COMPUTE").is_err()
+        && ASYNC_COMPUTE_ASKED.load(std::sync::atomic::Ordering::Relaxed) != 0
+        && (ASYNC_COMPUTE_ASKED.load(std::sync::atomic::Ordering::Relaxed) == 2) != *ASYNC_COMPUTE.get().unwrap_or(&true);
+    if next && !one() { format!("{running} (changes at the next start)") } else { running.to_owned() }
 }
 
 /// The D3D12 command queue type for host queue [`COMPUTE`].

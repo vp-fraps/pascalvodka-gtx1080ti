@@ -888,7 +888,7 @@ fn show(s: &mut State) {
     let about_page = match PAGES[page] {
         Page::Picture => "Read in the title's code.",
         Page::Untested => "Read by the title; their effect on this host is not known.",
-        Page::Gtx1080Ti => "GTX 1080 Ti fork: its additions to PascalVodka, off by default.",
+        Page::Gtx1080Ti => "GTX 1080 Ti fork: its additions to PascalVodka, each with its default.",
     };
     rows.push(row(
         Band::Plain,
@@ -1121,12 +1121,12 @@ mod tests {
     fn rain_fix_changes_live_and_reset_restores_the_launcher_default() {
         let mut s = open_menu();
         s.path = std::env::temp_dir().join(format!("larp-rain-menu-{}.ini", std::process::id()));
-        let contents = "[picture]\nrain_fix = default\n; keep\n";
+        let contents = "[gtx1080ti]\nrain_fix = default\n; keep\n";
         std::fs::write(&s.path, contents).unwrap();
         s.file = file::File::parse(contents);
         s.opts = crate::settings::options(&s.path, &s.file);
         let i = s.opts.iter().position(|o| o.def.target == Target::RainFix).unwrap();
-        assert!(on_page(&s, 0).contains(&i));
+        assert!(on_page(&s, 2).contains(&i));
         assert_eq!(s.opts[i].when(false), When::Now);
         assert_eq!(s.opts[i].written(), None);
         for (pick, expected) in [(Some(1), Some(true)), (Some(0), Some(false)), (None, None)] {

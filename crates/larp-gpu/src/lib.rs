@@ -109,6 +109,8 @@ mod primitive;
 pub mod query;
 pub mod queue;
 mod queues;
+// GTX 1080 Ti fork: F10's async compute switch (settings.ini `async_compute`).
+pub use queues::{ask_async_compute, async_compute_status};
 pub mod reflex;
 pub mod streamline;
 pub mod regions;

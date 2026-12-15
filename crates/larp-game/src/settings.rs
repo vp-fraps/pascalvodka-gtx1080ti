@@ -96,6 +96,10 @@ pub enum Target {
     PanelScale,
     /// Live override of the launcher rain fix. Default follows LARP_RAIN_FIX.
     RainFix,
+    /// GTX 1080 Ti fork: the title's compute queues on a true D3D12 compute
+    /// queue (`larp_gpu::queues`), made once at start: 1 on (VODKA's
+    /// default), 0 off.
+    AsyncCompute,
 }
 
 impl Target {
@@ -121,7 +125,9 @@ impl Target {
             Target::ScreenEffect(_) => Some("on"),
             Target::DisplayMode => Some("borderless"),
             Target::Hdr => Some("off"),
-            Target::RainFix => Some("launcher"),
+            // GTX 1080 Ti fork: no launcher here; LARP_RAIN_FIX, else off.
+            Target::RainFix => Some("off"),
+            Target::AsyncCompute => Some("on"),
             Target::DrawScale | Target::CrowdDensity | Target::TrafficDensity | Target::PanelScale => Some("100%"),
             Target::FarShadows => Some("off"),
             Target::SunShadowRange => Some("normal"),
@@ -158,7 +164,8 @@ impl Target {
             | Target::SunShadowSplit
             | Target::Relief
             | Target::PanelScale
-            | Target::RainFix => false,
+            | Target::RainFix
+            | Target::AsyncCompute => false,
         }
     }
 }
@@ -772,6 +779,26 @@ pub const SETTINGS: &[Setting] = &[
         env: Some("LARP_RELIEF"),
     },
     Setting {
+        key: "rain_fix",
+        page: Page::Gtx1080Ti,
+        label: "Rain fix (VODKA 0.7.4)",
+        about: "Rain that did not fall falls; the game's damp weathers rain. Missions keep their own rain. Default: off (LARP_RAIN_FIX).",
+        target: Target::RainFix,
+        choices: SWITCH,
+        when: When::Now,
+        env: None,
+    },
+    Setting {
+        key: "async_compute",
+        page: Page::Gtx1080Ti,
+        label: "Async compute",
+        about: "Compute on its own queue beside the picture (VODKA's default). Off: +3.8% in the kitchen, neutral elsewhere. Default: on.",
+        target: Target::AsyncCompute,
+        choices: SWITCH,
+        when: When::Start("the host's queues are made once, at start"),
+        env: Some("LARP_ASYNC_COMPUTE"),
+    },
+    Setting {
         key: "scaling_mode",
         page: Page::Picture,
         label: "Render scale (title's)",
@@ -866,16 +893,6 @@ pub const SETTINGS: &[Setting] = &[
         target: field(0x664, Kind::U32),
         choices: &[c("1", 1.0), c("2", 2.0), c("3", 3.0), c("4", 4.0)],
         when: When::Reset,
-        env: None,
-    },
-    Setting {
-        key: "rain_fix",
-        page: Page::Picture,
-        label: "Rain Fix override (F10)",
-        about: "Default follows the launcher. On or Off overrides it immediately. Missions and cutscenes keep their own rain.",
-        target: Target::RainFix,
-        choices: SWITCH,
-        when: When::Now,
         env: None,
     },
     Setting {
@@ -1047,14 +1064,28 @@ mod tests {
     #[test]
     fn rain_fix_is_a_live_override_with_an_editable_default() {
         let def = SETTINGS.iter().find(|s| s.key == "rain_fix").unwrap();
-        assert_eq!(def.page, Page::Picture);
+        // GTX 1080 Ti fork: on its page, with the other additions to PascalVodka.
+        assert_eq!(def.page, Page::Gtx1080Ti);
         assert_eq!(def.target, Target::RainFix);
         assert_eq!(def.when, When::Now);
         assert_eq!(def.choices, SWITCH);
         assert_eq!(def.env, None, "the launcher must not lock the F10 switch");
-        assert_eq!(def.target.layer_default(), Some("launcher"));
+        assert_eq!(def.target.layer_default(), Some("off"));
         assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only());
         assert!(def.label.len() < 32 && lines(def.about, 74) <= 2);
+    }
+
+    /// GTX 1080 Ti fork: the async compute switch, at the next start, the environment winning.
+    #[test]
+    fn async_compute_is_a_switch_for_the_next_start() {
+        let def = SETTINGS.iter().find(|s| s.key == "async_compute").unwrap();
+        assert_eq!(def.page, Page::Gtx1080Ti);
+        assert_eq!(def.target, Target::AsyncCompute);
+        assert!(matches!(def.when, When::Start(_)));
+        assert_eq!(def.choices, SWITCH);
+        assert_eq!(def.env, Some("LARP_ASYNC_COMPUTE"));
+        assert_eq!(def.target.layer_default(), Some("on"));
+        assert!(!def.target.in_block() && !def.at_launch() && !def.ini_only());
     }
 
     #[test]
