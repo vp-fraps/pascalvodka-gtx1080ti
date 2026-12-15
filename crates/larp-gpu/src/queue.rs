@@ -1194,11 +1194,13 @@ extern "system" fn present(
             if crate::capture::listed(frame) {
                 tracing::debug!(frame, resource = ?resource, layouts = ?texture.layouts(), "present: a captured frame's picture");
             }
-            // The remaining planes, laid over the base plane in order.
+            // The remaining planes, laid over the base plane in order
+            // (none with `LARP_HIDE_INTERFACE=1`).
+            let hide = crate::planes::interface_hidden();
             let over: Vec<_> = all
                 .iter()
                 .enumerate()
-                .filter(|&(i, _)| i != base)
+                .filter(|&(i, _)| i != base && !hide)
                 // SAFETY: each plane lists `count` resources.
                 .filter_map(|(_, plane)| unsafe {
                     (plane.count > 0 && !plane.resources.is_null())

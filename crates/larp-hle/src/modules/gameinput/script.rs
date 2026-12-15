@@ -10,6 +10,9 @@
 //! ```text
 //! <when> <what>
 //! <when>: <seconds>s since the process started | f<frame> (frames begun)
+//!         | <mark>+<seconds>s after the mark: the moment a file named
+//!           `<script file>.<mark>` first exists (a tool running the
+//!           title writes it when it wants the steps to start)
 //! <what>: press <button> [<ms>]   down, held <ms> (150), up
 //!         down <button> | up <button>
 //!         stick <l|r> <x> <y>     -1 to 1, up positive; held until the
@@ -20,7 +23,9 @@
 //! Buttons: A, B, X, Y, MENU, VIEW, UP, DOWN, LEFT, RIGHT, LEFT_SHOULDER,
 //! RIGHT_SHOULDER, LEFT_STICK, RIGHT_STICK (any case). Each step happens
 //! once, at the first poll at or after its moment; steps due at the same
-//! poll happen in file order. A bad line refuses the whole script.
+//! poll happen in file order. A bad line refuses the whole script. A mark
+//! (letters, digits, `-`, `_`) is looked for at most every 100 ms while a
+//! step waits on it; its steps never happen if its file never comes.
 
 use std::fmt;
 use std::time::{Duration, Instant};
@@ -49,10 +54,12 @@ const BUTTONS: [(&str, u32); 14] = [
 
 const PRESS: Duration = Duration::from_millis(150);
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 enum When {
     Seconds(Duration),
     Frame(u64),
+    /// After a mark: its name, and the time after the mark's file appeared.
+    Mark(String, Duration),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -65,7 +72,7 @@ enum What {
     Trigger(usize, f32),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Step {
     when: When,
     what: What,
@@ -91,7 +98,23 @@ impl fmt::Display for What {
     }
 }
 
+fn seconds(word: &str) -> Option<Duration> {
+    word.strip_suffix('s')?
+        .parse::<f64>()
+        .ok()
+        .filter(|s| *s >= 0.0)
+        .and_then(|s| Duration::try_from_secs_f64(s).ok())
+}
+
 fn when(word: &str) -> Result<When, String> {
+    if let Some((mark, after)) = word.split_once('+') {
+        if mark.is_empty() || !mark.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(format!("bad mark `{mark}` (letters, digits, - and _)"));
+        }
+        return seconds(after)
+            .map(|d| When::Mark(mark.to_string(), d))
+            .ok_or_else(|| format!("bad time `{after}` after mark `{mark}`"));
+    }
     if let Some(frame) = word.strip_prefix('f') {
         frame
             .parse()
@@ -167,10 +190,20 @@ fn parse(text: &str) -> Result<Vec<Step>, (usize, String)> {
     Ok(steps)
 }
 
+/// A mark the steps wait on: its file, and when it was first seen.
+struct Mark {
+    name: String,
+    file: std::path::PathBuf,
+    seen: Option<Instant>,
+}
+
 /// The host's input with the script's pad on host slot 0.
 struct Scripted {
     host: Box<dyn Source>,
     started: Instant,
+    marks: Vec<Mark>,
+    /// The last look for the marks' files.
+    looked: Option<Instant>,
     /// Steps still to happen, in file order.
     pending: Vec<Step>,
     buttons: u32,
@@ -198,9 +231,30 @@ impl Scripted {
         }
         let elapsed = now.saturating_duration_since(self.started);
         let frame = larp_gpu::frame::current();
-        let due = |s: &Step| match s.when {
-            When::Seconds(at) => elapsed >= at,
-            When::Frame(at) => frame >= at,
+        if self.marks.iter().any(|m| m.seen.is_none())
+            && self.looked.is_none_or(|t| now.saturating_duration_since(t) >= Duration::from_millis(100))
+        {
+            self.looked = Some(now);
+            for m in self.marks.iter_mut().filter(|m| m.seen.is_none()) {
+                if m.file.exists() {
+                    m.seen = Some(now);
+                    tracing::info!(
+                        mark = %m.name,
+                        "input script: mark seen at frame {frame}, {:.1} s",
+                        elapsed.as_secs_f64()
+                    );
+                }
+            }
+        }
+        let marks = &self.marks;
+        let due = |s: &Step| match &s.when {
+            When::Seconds(at) => elapsed >= *at,
+            When::Frame(at) => frame >= *at,
+            When::Mark(name, after) => marks
+                .iter()
+                .find(|m| &m.name == name)
+                .and_then(|m| m.seen)
+                .is_some_and(|seen| now.saturating_duration_since(seen) >= *after),
         };
         let (due, left): (Vec<Step>, Vec<Step>) =
             std::mem::take(&mut self.pending).into_iter().partition(due);
@@ -319,6 +373,16 @@ pub(super) fn wrap(host: Box<dyn Source>) -> Box<dyn Source> {
     match parse(&text) {
         Ok(steps) => {
             let started = process_start();
+            let mut marks: Vec<Mark> = Vec::new();
+            for step in &steps {
+                if let When::Mark(name, _) = &step.when
+                    && !marks.iter().any(|m| &m.name == name)
+                {
+                    let mut file = path.clone().into_os_string();
+                    file.push(format!(".{name}"));
+                    marks.push(Mark { name: name.clone(), file: file.into(), seen: None });
+                }
+            }
             tracing::info!(
                 path = %path.display(),
                 steps = steps.len(),
@@ -328,6 +392,8 @@ pub(super) fn wrap(host: Box<dyn Source>) -> Box<dyn Source> {
             Box::new(Scripted {
                 host,
                 started,
+                marks,
+                looked: None,
                 pending: steps,
                 buttons: 0,
                 releases: Vec::new(),
@@ -339,5 +405,21 @@ pub(super) fn wrap(host: Box<dyn Source>) -> Box<dyn Source> {
             tracing::warn!(path = %path.display(), line, "input script: refused, none is played: {e}");
             host
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mark_and_its_delay_are_read() {
+        let steps = parse("voiture+0.5s press Y\nvoiture+2s trigger r 0.8\n10s press A\n").unwrap();
+        assert_eq!(steps[0].when, When::Mark("voiture".into(), Duration::from_millis(500)));
+        assert_eq!(steps[1].what, What::Trigger(1, 0.8));
+        assert_eq!(steps[2].when, When::Seconds(Duration::from_secs(10)));
+        assert!(parse("+1s press A").is_err());
+        assert!(parse("vo/ture+1s press A").is_err());
+        assert!(parse("voiture+x press A").is_err());
     }
 }

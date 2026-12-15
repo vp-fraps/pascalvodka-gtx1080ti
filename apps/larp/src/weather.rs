@@ -13,6 +13,14 @@
 //! Opt-in: the fixes are installed only when `LARP_WEATHER_FIX=1` and this
 //! build has a weather hook table (`larp_game::hooks::Hooks::weather`). They
 //! are not installed, and no state of theirs is armed, otherwise.
+//!
+//! Forced weather, for benchmark runs (`LARP_WEATHER_FORCE=<type #>`, or the
+//! number in the file `LARP_WEATHER_FORCE_FILE` names, read every half
+//! second; `off` or nothing: the dynamic weather again): the title's own
+//! persistent forced weather (`start_overtime_weather(type, 1 s, persist)`),
+//! made again from the game thread whenever something clears it. Either
+//! variable installs the hooks above too. The weather types the title's day
+//! patterns use are written to the log once, with the state of the moment.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -67,6 +75,134 @@ static DAY0_WRAPS_FIXED: AtomicU32 = AtomicU32::new(0);
 
 // Game-thread state.
 static PENDING_SEASON_SYNC: AtomicBool = AtomicBool::new(true);
+
+// ---------------------------------------------------------------------------
+// Forced weather (benchmark runs)
+// ---------------------------------------------------------------------------
+
+/// The type forced from the environment (`LARP_WEATHER_FORCE`), or none.
+fn force_env() -> Option<i32> {
+    static V: OnceLock<Option<i32>> = OnceLock::new();
+    *V.get_or_init(|| std::env::var("LARP_WEATHER_FORCE").ok().and_then(|v| parse_force(&v)))
+}
+
+/// The file whose number forces the weather (`LARP_WEATHER_FORCE_FILE`), or none.
+fn force_file() -> Option<&'static std::path::Path> {
+    static V: OnceLock<Option<std::path::PathBuf>> = OnceLock::new();
+    V.get_or_init(|| std::env::var_os("LARP_WEATHER_FORCE_FILE").filter(|v| !v.is_empty()).map(Into::into)).as_deref()
+}
+
+fn force_requested() -> bool {
+    force_env().is_some() || force_file().is_some()
+}
+
+/// A type number (0 to 255), or none for `off`, an empty text or anything else.
+fn parse_force(text: &str) -> Option<i32> {
+    text.split_whitespace().next()?.parse::<i32>().ok().filter(|v| (0..MAX_WEATHER_TYPES as i32).contains(v))
+}
+
+struct Forcing {
+    /// The type wanted now (-1: none), from the file when there is one, else the environment.
+    wanted: i32,
+    /// The type this module forced last (-1: none).
+    applied: i32,
+    last_poll: Option<Instant>,
+    logged_types: bool,
+    /// The type numbers the day patterns use: only these are forced (another is refused, once).
+    allowed: Vec<u32>,
+    refused: i32,
+}
+
+static FORCING: Mutex<Forcing> =
+    Mutex::new(Forcing { wanted: -1, applied: -1, last_poll: None, logged_types: false, allowed: Vec::new(), refused: -1 });
+
+/// Whether a forced weather of this module holds (the free-roam watchdog leaves it alone).
+fn forcing_now() -> bool {
+    FORCING.lock().map(|f| f.wanted >= 0).unwrap_or(false)
+}
+
+/// The generic (`arr_a`) and seasonal (`arr_b`) type numbers the day patterns use, sorted.
+unsafe fn pattern_types(t: &At) -> (Vec<u32>, Vec<u32>) {
+    let (mut a, mut b) = (std::collections::BTreeSet::new(), std::collections::BTreeSet::new());
+    let g = &t.w.globals;
+    let pat_count = usize::from(unsafe { get::<u16>(t.g(g.day_patterns_count)) });
+    let pats = unsafe { get::<*const DayPattern>(t.g(g.day_patterns_ptr)) };
+    if !pats.is_null() {
+        for i in 0..pat_count.min(4096) {
+            let p = unsafe { *pats.add(i) };
+            for (arr, n, out) in [(p.arr_a, p.count_a, &mut a), (p.arr_b, p.count_b, &mut b)] {
+                if !arr.is_null() {
+                    for j in 0..usize::from(n).min(256) {
+                        out.insert(unsafe { *arr.add(j) });
+                    }
+                }
+            }
+        }
+    }
+    (a.into_iter().collect(), b.into_iter().collect())
+}
+
+/// On the game thread, tables ready: the forced weather wanted now, made (again) if something cleared it.
+unsafe fn force_tick(t: &At) {
+    if !force_requested() {
+        return;
+    }
+    let Ok(mut f) = FORCING.lock() else { return };
+    let now = Instant::now();
+    if !f.logged_types {
+        f.logged_types = true;
+        let (a, b) = unsafe { pattern_types(t) };
+        let g = &t.w.globals;
+        tracing::info!(
+            generic = ?a, seasonal = ?b,
+            force = unsafe { get::<i32>(t.g(g.force_type_idx)) },
+            over = unsafe { get::<i32>(t.g(g.over_type_idx)) },
+            override_type = unsafe { get::<i32>(t.g(g.override_type_idx)) },
+            script_prev = unsafe { get::<i32>(t.g(g.script_trans_prev)) },
+            script_next = unsafe { get::<i32>(t.g(g.script_trans_next)) },
+            "weather: the day patterns' types (LARP_WEATHER_FORCE takes one of these numbers)"
+        );
+        f.wanted = force_env().unwrap_or(-1);
+        f.allowed = a.iter().chain(b.iter()).copied().collect();
+    }
+    if let Some(file) = force_file()
+        && f.last_poll.is_none_or(|p| now.saturating_duration_since(p) >= Duration::from_millis(500))
+    {
+        f.last_poll = Some(now);
+        if let Ok(text) = std::fs::read_to_string(file) {
+            f.wanted = parse_force(&text).unwrap_or(-1);
+        }
+    }
+    let g = &t.w.globals;
+    unsafe {
+        if f.wanted >= 0 && !f.allowed.contains(&(f.wanted as u32)) {
+            if f.refused != f.wanted {
+                f.refused = f.wanted;
+                tracing::warn!("weather: type #{} is none of the day patterns' types, not forced", f.wanted);
+            }
+        } else if f.wanted >= 0 {
+            let force = get::<i32>(t.g(g.force_type_idx));
+            let over = get::<i32>(t.g(g.over_type_idx));
+            if force != f.wanted && over != f.wanted {
+                t.lock_mutex();
+                t.start_overtime_weather(f.wanted as u32, 1.0, 1);
+                t.unlock_mutex();
+                if f.applied != f.wanted {
+                    tracing::info!("weather: forced type #{} (was force #{force}, over #{over})", f.wanted);
+                }
+                f.applied = f.wanted;
+            }
+        } else if f.applied >= 0 {
+            t.lock_mutex();
+            if get::<i32>(t.g(g.force_type_idx)) >= 0 && get::<i32>(t.g(g.over_type_idx)) == -1 {
+                t.clear_forced_weather();
+            }
+            t.unlock_mutex();
+            tracing::info!("weather: forced type #{} let go, dynamic weather again", f.applied);
+            f.applied = -1;
+        }
+    }
+}
 
 struct WatchdogState {
     last_story_rank: i32,
@@ -961,6 +1097,7 @@ extern "system" fn hook_update_dynamic() {
 
         // Prime the runtime `DayPattern` map once tables are populated.
         let _ = ensure_season_map(t);
+        force_tick(t);
 
         let now = Instant::now();
         let on_mission = get::<u8>(t.g(g.on_mission_flag));
@@ -1076,7 +1213,7 @@ extern "system" fn hook_update_dynamic() {
         if let Some(target_rank) = sync_target {
             sync_season_on_game_thread(t, target_rank);
         }
-        if let Some(why) = release_reason {
+        if let Some(why) = release_reason.filter(|_| !forcing_now()) {
             release_weather_lock_on_game_thread(t, why);
         }
     }
@@ -1155,7 +1292,7 @@ unsafe fn restore_code_bytes(target: usize, orig: &[u8]) {
 /// if this build has a weather hook table (`larp_game::hooks::Hooks::weather`).
 /// Call before the title runs.
 pub fn install(blake3_hex: &str, base: usize) {
-    if !env_enabled() {
+    if !env_enabled() && !force_requested() {
         tracing::debug!("weather: not installed (LARP_WEATHER_FIX=1 installs the fixes)");
         return;
     }
