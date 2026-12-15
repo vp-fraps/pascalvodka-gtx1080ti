@@ -87,6 +87,26 @@ float4 texel(Corner c) : SV_Target {
 }
 "#;
 
+/// `LARP_HIDE_INTERFACE=1`: the planes laid over the first (the title's
+/// whole interface where it draws it into a plane of its own: HUD, prompts,
+/// markers, menus) are not shown. For benchmark captures, where a prompt
+/// near the character shows over a view far from it. Off by default; read
+/// once. Where the title lays its interface over its picture itself (one
+/// plane), nothing changes.
+pub(crate) fn interface_hidden() -> bool {
+    static HIDDEN: OnceLock<bool> = OnceLock::new();
+    *HIDDEN.get_or_init(|| {
+        let on = std::env::var("LARP_HIDE_INTERFACE").is_ok_and(|v| {
+            let v = v.trim();
+            ["1", "on", "true", "yes"].iter().any(|w| w.eq_ignore_ascii_case(v))
+        });
+        if on {
+            tracing::info!("present: LARP_HIDE_INTERFACE=1, the interface plane is not shown");
+        }
+        on
+    })
+}
+
 /// Live exposure offset in EV (`LARP_EXPOSURE`, -2.0 to +2.0, 0.0 = off), stored as f32 bits.
 static EXPOSURE_EV: AtomicU32 = AtomicU32::new(0);
 
