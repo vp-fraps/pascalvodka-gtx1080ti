@@ -19,8 +19,9 @@
 //! second; `off` or nothing: the dynamic weather again): the title's own
 //! persistent forced weather (`start_overtime_weather(type, 1 s, persist)`),
 //! made again from the game thread whenever something clears it. Either
-//! variable installs the hooks above too. The weather types the title's day
-//! patterns use are written to the log once, with the state of the moment.
+//! variable installs the hooks above too. The base types (0 to 16: 8 rain,
+//! 10 thunderstorm...) and the types the title's day patterns use may be
+//! forced; the latter are written to the log once, with the weather state.
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
@@ -84,6 +85,10 @@ static PENDING_SEASON_SYNC: AtomicBool = AtomicBool::new(true);
 // Forced weather (benchmark runs)
 // ---------------------------------------------------------------------------
 
+/// The first type of the weather cycles; below it, the base types, each by its own name (build
+/// 1.0.2.1, as VODKA 0.7.4's rain fix reads the type table).
+const FIRST_CYCLE_TYPE: u32 = 17;
+
 /// The type forced from the environment (`LARP_WEATHER_FORCE`), or none.
 fn force_env() -> Option<i32> {
     static V: OnceLock<Option<i32>> = OnceLock::new();
@@ -112,7 +117,8 @@ struct Forcing {
     applied: i32,
     last_poll: Option<Instant>,
     logged_types: bool,
-    /// The type numbers the day patterns use: only these are forced (another is refused, once).
+    /// The type numbers that may be forced: the base types (0 to 16, by their own name: clear, rain,
+    /// thunderstorm...) and those the day patterns use (another is refused, once).
     allowed: Vec<u32>,
     refused: i32,
 }
@@ -167,7 +173,10 @@ unsafe fn force_tick(t: &At) {
             "weather: the day patterns' types (LARP_WEATHER_FORCE takes one of these numbers)"
         );
         f.wanted = force_env().unwrap_or(-1);
-        f.allowed = a.iter().chain(b.iter()).copied().collect();
+        // the day patterns use only the cycle's types (17 and up on build 1.0.2.1: generic 17-37, seasonal
+        // 17-...); the base types below them are the named weathers (VODKA 0.7.4 rain.rs: FIRST_CYCLE_TYPE
+        // = 17, RAINY_BASE_TYPES = 7 drizzle, 8 rain, 10 thunderstorm, 11 hurricane, 12 shower)
+        f.allowed = (0..FIRST_CYCLE_TYPE).chain(a.iter().chain(b.iter()).copied()).collect();
     }
     if let Some(file) = force_file()
         && f.last_poll.is_none_or(|p| now.saturating_duration_since(p) >= Duration::from_millis(500))
