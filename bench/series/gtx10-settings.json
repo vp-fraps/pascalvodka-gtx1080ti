@@ -1,25 +1,25 @@
 {
  "name": "gtx10-settings",
- "description": "Les réglages qui comptent sur une GTX 10, contre la base, deux passages chacun. Environ 2 h.",
+ "description": "Deux réglages qui peuvent compter sur une GTX 10, seuls puis ensemble, contre la base et un témoin : les 26 vues, trois passages chacun. Environ 7 h, une nuit.",
  "preset": "gtx1080ti-series-s-fsr",
  "preset_from": "series-s",
  "preset_set": ["upscaler=fsr"],
- "base_env": {"LARP_FRAME_GENERATION": "off"},
+ "scenario": "vodka-complet",
+ "base_env": {"LARP_FRAME_GENERATION": "off", "LARP_HIDE_INTERFACE": "1"},
  "base": "base",
  "configs": [
   {"name": "base", "titre": "Base : Run-Pascal.cmd et les réglages F10 du joueur", "env": {}},
-  {"name": "fsr-080", "titre": "Taille de rendu FSR 0.8", "description": "Moins de pixels avant FSR : +10,7 % sur une GTX 1080 Ti (14/12/2026), image un peu plus douce.", "env": {"LARP_UPSCALER_SCALE": "0.8"}},
-  {"name": "detail-90", "titre": "Distance de détail 90 %", "description": "Distances de détail des objets et de l'herbe à 90 % : moins d'appels de dessin.", "env": {"LARP_DRAW_SCALE": "90%"}},
-  {"name": "async-compute-off", "titre": "Calcul en parallèle coupé", "description": "Pas de file de calcul asynchrone : environ +2 % sur les vues fixes d'une GTX 1080 Ti, à confirmer.", "env": {"LARP_ASYNC_COMPUTE": "0"}},
-  {"name": "one-queue", "titre": "Une seule file", "description": "Tout le travail par la file graphique : environ +2 % sur les vues fixes d'une GTX 1080 Ti, à confirmer.", "env": {"LARP_ONE_QUEUE": "1"}},
-  {"name": "temoin", "titre": "Témoin (= base)", "description": "La base repassée : mesure la dérive au fil de la série.", "env": {}}
+  {"name": "async-compute-off", "titre": "Calcul en parallèle coupé", "description": "Pas de file de calcul asynchrone (active par défaut) : sur une GTX 1080 Ti, +3,8 % dans la cuisine et rien ailleurs, sur 4 vues seulement : à vérifier sur toutes les vues.", "env": {"LARP_ASYNC_COMPUTE": "0"}},
+  {"name": "detail-90", "titre": "Distance de détail 90 %", "description": "Distances de détail des objets et de l'herbe à 90 % : moins d'appels de dessin. Rien de mesurable sur 4 vues d'une GTX 1080 Ti : à vérifier sur toutes les vues.", "env": {"LARP_DRAW_SCALE": "90%"}},
+  {"name": "tout-ensemble", "titre": "Tout ensemble : calcul en parallèle coupé et distance de détail 90 %", "description": "Les deux réglages ci-dessus à la fois : les petits gains et les petits coûts s'additionnent, et des réglages gratuits un par un ne le sont pas toujours ensemble.", "env": {"LARP_ASYNC_COMPUTE": "0", "LARP_DRAW_SCALE": "90%"}},
+  {"name": "temoin", "titre": "Témoin (= base)", "description": "La base repassée : la dérive au fil de la série et le bruit de chaque vue.", "env": {}}
  ],
- "repeats": 2,
+ "repeats": 3,
  "warmup_pass": true,
- "short": true,
+ "short": false,
  "full_stills": true,
  "quiet": true,
  "retries": 1,
- "pass_timeout_s": 2400,
+ "pass_timeout_s": 3600,
  "wait_for_game_s": 1800
 }

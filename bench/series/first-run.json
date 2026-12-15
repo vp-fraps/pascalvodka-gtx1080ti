@@ -1,20 +1,21 @@
 {
  "name": "first-run",
- "description": "Premier passage : la base une fois, après une chauffe (cache de shaders). Environ 30 min la première fois, 20 ensuite.",
+ "description": "Première série : la base une fois sur les 26 vues du parcours complet, après une chauffe (cache de shaders). Environ 1 h, plus la première fois.",
  "preset": "gtx1080ti-series-s-fsr",
  "preset_from": "series-s",
  "preset_set": ["upscaler=fsr"],
- "base_env": {"LARP_FRAME_GENERATION": "off"},
+ "scenario": "vodka-complet",
+ "base_env": {"LARP_FRAME_GENERATION": "off", "LARP_HIDE_INTERFACE": "1"},
  "base": "base",
  "configs": [
   {"name": "base", "titre": "Base : Run-Pascal.cmd et les réglages F10 du joueur", "env": {}}
  ],
  "repeats": 1,
  "warmup_pass": true,
- "short": true,
+ "short": false,
  "full_stills": true,
  "quiet": true,
  "retries": 1,
- "pass_timeout_s": 2400,
+ "pass_timeout_s": 3600,
  "wait_for_game_s": 1800
 }
