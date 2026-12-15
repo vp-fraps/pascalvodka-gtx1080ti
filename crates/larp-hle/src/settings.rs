@@ -1310,6 +1310,16 @@ fn thread() -> String {
 mod tests {
     use super::*;
 
+    /// GTX 1080 Ti fork: F10's rain fix switch overrides LARP_RAIN_FIX (on, off), and its
+    /// default gives it back (VODKA 0.7.4's menu test, without this fork's older menu helpers).
+    #[test]
+    fn the_rain_fix_switch_overrides_and_default_follows_the_environment() {
+        for (value, expected) in [(Some(1.0), Some(true)), (Some(0.0), Some(false)), (None, None)] {
+            ours(Target::RainFix, value);
+            assert_eq!(rain_fix(), expected);
+        }
+    }
+
     /// GTX 1080 Ti fork: the far shadows' line, on its own page, off by
     /// default, changed in play at once (one of the layer's own options),
     /// read from the file by its words or numbers, and fixed by
